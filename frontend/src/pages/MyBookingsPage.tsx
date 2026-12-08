@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { generateInvoice } from "../utils/generateInvoice";
 import { useNavigate } from "react-router";
+import { useAuth } from "../context/useAuth";
 import { Calendar, Clock, FileText, Info, Plus, XCircle } from "lucide-react";
 import {
   apiClient,
@@ -48,6 +50,7 @@ function formatDateAndInterval(
 
 export const MyBookingsPage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [filtruActiv, setFiltruActiv] = useState<FiltruRezervari>("TOATE");
   const [rezervari, setRezervari] = useState<BookingSummary[]>([]);
@@ -99,31 +102,41 @@ export const MyBookingsPage: React.FC = () => {
     };
   }, []);
 
-  const handleDownloadInvoice = async (bookingId: number): Promise<void> => {
+ 
+  const handleDownloadInvoice = (bookingId: number): void => {
     setInfoBanner("");
+
+    const booking = rezervari.find(
+      (rez) => rez.id === bookingId,
+    );
+
+    if (!booking) {
+      setInfoBanner("Rezervarea nu a fost găsită.");
+      return;
+    }
+
+    if (
+      booking.status === "anulata" ||
+      booking.status === "respinsa"
+    ) {
+      setInfoBanner(
+        "Factura nu este disponibilă pentru această rezervare.",
+      );
+      return;
+    }
+
     try {
-      const invoice = await unwrap(
-        apiClient.GET("/bookings/{id}/invoice", {
-          params: { path: { id: bookingId } },
-        }),
+      generateInvoice(
+         booking,
+         settings?.currency ?? "RON",
+         user?.fullName ?? "Client demonstrativ"
       );
 
-      if (invoice.pdfPath) {
-        window.open(invoice.pdfPath, "_blank", "noopener,noreferrer");
-      } else {
-        setInfoBanner(
-          `Factura ${invoice.series}-${invoice.number} este emisă, dar fișierul PDF nu este disponibil încă.`,
-        );
-      }
-    } catch (err) {
-      const problem = ApiProblemError.fromUnknown(err);
-      if (problem.status === 404) {
-        setInfoBanner(
-          `Nu există încă o factură emisă pentru rezervarea #${bookingId}.`,
-        );
-      } else {
-        setInfoBanner(problem.message);
-      }
+      setInfoBanner(
+        "Factura simulată a fost generată cu succes.",
+      );
+    } catch {
+      setInfoBanner("Factura nu a putut fi generată.");
     }
   };
 
