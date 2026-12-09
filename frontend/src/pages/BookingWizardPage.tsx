@@ -117,12 +117,10 @@ export const BookingWizardPage: React.FC = () => {
 
   useEffect(() => {
     if (!resumeDraftId) {
-      setDraftLoading(false);
       return;
     }
 
     let cancelled = false;
-    setDraftLoading(true);
 
     getBookingDraft(Number(resumeDraftId))
       .then(async (draft) => {

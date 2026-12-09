@@ -256,46 +256,20 @@ export const Options: React.FC<OptionsProps> = ({
     return true;
   };
 
-
-  useEffect(() => {
-    if (loadingAvailability || !selectedSlot) {
-      return;
-    }
-
-    const daySlots =
-      availabilityByDate[selectedSlot.isoDate];
-
-    const startHour = Number.parseInt(
-      selectedSlot.startTime.slice(0, 2),
-      10,
+  if (
+    !loadingAvailability &&
+    selectedSlot &&
+    !isRangeAvailable(
+      selectedSlot.isoDate,
+      selectedSlot.startTime,
+      hoursCount,
+    )
+  ) {
+    setSelectedSlot(null);
+    setValidationError(
+      "Intervalul salvat nu mai este disponibil. Alege un alt interval orar.",
     );
-
-    const available = Array.from(
-      { length: hoursCount },
-      (_, offset) => {
-        const time =
-          `${String(startHour + offset).padStart(2, "0")}:00`;
-
-        return daySlots?.some(
-          (slot) =>
-            slot.startTime === time &&
-            slot.status === "disponibil",
-        );
-      },
-    ).every(Boolean);
-
-    if (!available) {
-      setSelectedSlot(null);
-      setValidationError(
-        "Intervalul salvat nu mai este disponibil. Alege un alt interval orar.",
-      );
-    }
-  }, [
-    loadingAvailability,
-    availabilityByDate,
-    selectedSlot,
-    hoursCount,
-  ]);
+  }
 
   const handleToggleEquipment = (item: Equipment): void => {
     setQuantities((prev) => {

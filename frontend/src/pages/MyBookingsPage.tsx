@@ -418,8 +418,7 @@ export const MyBookingsPage: React.FC = () => {
               {drafts.map((draft) => {
 
 
-                let savedOptions: BookingOptionsData | null =
-                  null;
+                let savedOptions: BookingOptionsData | null;
 
                 try {
                   savedOptions = draft.formData
