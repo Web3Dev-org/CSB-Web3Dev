@@ -343,7 +343,7 @@ export const Payment: React.FC<PaymentProps> = ({
           onClick={onBack}
           className="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white font-medium text-sm px-5 py-2 rounded-lg transition-colors cursor-pointer"
         >
-          Înapoi
+          Continuă plata mai târziu
         </button>
 
         {method === "link_plata" && initiatedLinkPayment ? (

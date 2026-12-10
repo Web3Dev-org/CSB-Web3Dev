@@ -38,6 +38,8 @@ tags:
     description: Baze sportive, program săptămânal și disponibilitate
   - name: Bookings
     description: Crearea, vizualizarea și anularea rezervărilor
+  - name: BookingDrafts
+    description: Salvarea și reluarea rezervărilor nefinalizate
   - name: Payments
     description: Inițierea și verificarea plăților
   - name: Invoices
@@ -381,6 +383,165 @@ paths:
           $ref: '#/components/responses/ServerError'
         default:
           $ref: '#/components/responses/UnexpectedError'
+
+
+  # ==================== BOOKING DRAFTS ====================
+
+  /booking-drafts:
+    get:
+      tags:
+        - BookingDrafts
+      operationId: listDrafts
+      summary: Lista rezervărilor nefinalizate
+      responses:
+        '200':
+          description: Drafturile utilizatorului autentificat
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BookingDraft'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    post:
+      tags:
+        - BookingDrafts
+      operationId: createDraft
+      summary: Creează o rezervare nefinalizată
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDraftRequest'
+      responses:
+        '201':
+          description: Draft creat cu succes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDraft'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /booking-drafts/{id}:
+    get:
+      tags:
+        - BookingDrafts
+      operationId: getDraft
+      summary: Încarcă progresul unei rezervări nefinalizate
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Datele draftului
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDraft'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    put:
+      tags:
+        - BookingDrafts
+      operationId: updateDraft
+      summary: Actualizează progresul rezervării
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDraftRequest'
+      responses:
+        '200':
+          description: Draft actualizat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDraft'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    delete:
+      tags:
+        - BookingDrafts
+      operationId: deleteDraft
+      summary: Șterge o rezervare nefinalizată
+      description: >
+        Dacă draftul are o rezervare asociată, aceasta este anulată
+        conform regulilor existente de anulare.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '204':
+          description: Draft șters cu succes
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /booking-drafts/{id}/submit:
+    post:
+      tags:
+        - BookingDrafts
+      operationId: submitDraft
+      summary: Transformă draftul într-o rezervare
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingRequest'
+      responses:
+        '200':
+          description: Rezervare asociată draftului
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+
 
   # ==================== BOOKINGS ====================
 
@@ -1092,6 +1253,79 @@ components:
             $ref: '#/components/schemas/ErrorDetail'
 
   schemas:
+
+    BookingDraft:
+      type: object
+      required:
+        - id
+        - facilityId
+        - facilityName
+        - currentStep
+        - maxStepReached
+        - formData
+        - bookingId
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        facilityId:
+          type: integer
+          format: int64
+        facilityName:
+          type: string
+        currentStep:
+          type: integer
+          minimum: 1
+          maximum: 4
+        maxStepReached:
+          type: integer
+          minimum: 1
+          maximum: 4
+        formData:
+          type: string
+          nullable: true
+          description: Opțiunile rezervării serializate în format JSON
+        bookingId:
+          type: integer
+          format: int64
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    CreateDraftRequest:
+      type: object
+      required:
+        - facilityId
+      properties:
+        facilityId:
+          type: integer
+          format: int64
+          minimum: 1
+
+    UpdateDraftRequest:
+      type: object
+      required:
+        - currentStep
+        - maxStepReached
+      properties:
+        currentStep:
+          type: integer
+          minimum: 1
+          maximum: 3
+        maxStepReached:
+          type: integer
+          minimum: 1
+          maximum: 3
+        formData:
+          type: string
+          nullable: true
+          description: Opțiunile completate până la momentul salvării
+
+
 
     # ==================== ENUMURI COMUNE ====================
 

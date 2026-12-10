@@ -39,6 +39,7 @@ interface OptionsProps {
   equipmentCatalog: Equipment[];
   settings?: AppSettings;
   initialData?: BookingOptionsData | null;
+  onDraftChange?: (data: BookingOptionsData) => void;
   onNext: (data: BookingOptionsData) => void;
 }
 
@@ -100,6 +101,7 @@ export const Options: React.FC<OptionsProps> = ({
   equipmentCatalog,
   settings,
   initialData,
+  onDraftChange,
   onNext,
 }) => {
   const horizonDays = settings?.bookingHorizonDays ?? 7;
@@ -111,11 +113,49 @@ export const Options: React.FC<OptionsProps> = ({
   const [hoursCount, setHoursCount] = useState<number>(
     initialData?.hoursCount ?? 1,
   );
+
   const [selectedSlot, setSelectedSlot] = useState<{
     isoDate: string;
     dayLabel: string;
     startTime: string;
-  } | null>(null);
+  } | null>(() => {
+    if (!initialData?.startAt) {
+      return null;
+    }
+
+    const date = new Date(initialData.startAt);
+
+    if (Number.isNaN(date.getTime())) {
+      return null;
+    }
+
+    const isoDate = date.toLocaleDateString("en-CA", {
+      timeZone: "Europe/Bucharest",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+
+    const dayLabel = date.toLocaleDateString("ro-RO", {
+      timeZone: "Europe/Bucharest",
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+
+    const startTime = date.toLocaleTimeString("ro-RO", {
+      timeZone: "Europe/Bucharest",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+
+    return {
+      isoDate,
+      dayLabel,
+      startTime,
+    };
+  });
 
   const [quantities, setQuantities] = useState<Record<number, number>>(() => {
     const initial: Record<number, number> = {};
@@ -216,6 +256,21 @@ export const Options: React.FC<OptionsProps> = ({
     return true;
   };
 
+  if (
+    !loadingAvailability &&
+    selectedSlot &&
+    !isRangeAvailable(
+      selectedSlot.isoDate,
+      selectedSlot.startTime,
+      hoursCount,
+    )
+  ) {
+    setSelectedSlot(null);
+    setValidationError(
+      "Intervalul salvat nu mai este disponibil. Alege un alt interval orar.",
+    );
+  }
+
   const handleToggleEquipment = (item: Equipment): void => {
     setQuantities((prev) => {
       const current = prev[item.id] ?? 0;
@@ -246,6 +301,68 @@ export const Options: React.FC<OptionsProps> = ({
   const estimatedSubtotal = selectedSlot
     ? +(baseAmount + equipmentAmount).toFixed(2)
     : 0;
+
+
+  const draftData = useMemo<BookingOptionsData>(
+    () => ({
+      facilityId: facility.id,
+      facilityName: facility.name,
+      type: bookingType,
+
+      startAt: selectedSlot
+        ? buildBucharestIsoTimestamp(
+            selectedSlot.isoDate,
+            selectedSlot.startTime,
+          )
+        : "",
+
+      displayLabel: selectedSlot
+        ? `${selectedSlot.dayLabel}, ${selectedSlot.startTime} (${hoursCount}h)`
+        : "Interval orar neselectat",
+
+      hoursCount,
+      unitPrice,
+      baseAmount,
+      equipmentAmount,
+      equipment: selectedEquipment,
+
+      equipmentRequest: selectedEquipment.map((e) => ({
+        equipmentId: e.equipmentId,
+        quantity: e.quantity,
+      })),
+    }),
+    [
+      facility.id,
+      facility.name,
+      bookingType,
+      selectedSlot,
+      hoursCount,
+      unitPrice,
+      baseAmount,
+      equipmentAmount,
+      selectedEquipment,
+    ],
+  );
+
+
+  const lastDraftSnapshot = React.useRef(
+    JSON.stringify(draftData),
+  );
+
+  useEffect(() => {
+    const snapshot = JSON.stringify(draftData);
+
+    if (snapshot === lastDraftSnapshot.current) {
+      return;
+    }
+
+    if (!onDraftChange) return;
+
+    lastDraftSnapshot.current = snapshot;
+    onDraftChange(draftData);
+  }, [draftData, onDraftChange]);
+
+
 
   const handleContinue = (): void => {
     if (!selectedSlot) {

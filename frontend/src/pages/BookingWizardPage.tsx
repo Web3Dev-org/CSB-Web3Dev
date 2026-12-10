@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import React, { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Loader2 } from "lucide-react";
 
 import {
@@ -19,6 +19,7 @@ import { Cost } from "../components/booking/Cost";
 import { Terms } from "../components/booking/Terms";
 import { Payment } from "../components/booking/Payment";
 import { Confirm } from "../components/booking/Confirm";
+import {  createBookingDraft,getBookingDraft,updateBookingDraft,} from "../api/bookingDrafts";
 
 const WIZARD_STEPS = [
   { nr: 1, title: "1. Opțiuni" },
@@ -30,10 +31,25 @@ const WIZARD_STEPS = [
 
 export const BookingWizardPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const resumeDraftId = searchParams.get("draftId");
+
+  const [draftId, setDraftId] = useState<number | null>(null);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const draftSavingRef = useRef(false);
+  const autoSaveTimerRef = useRef<
+  ReturnType<typeof setTimeout> | null >(null);
+
+  const pendingOptionsRef =
+  useRef<BookingOptionsData | null>(null);
+  const draftIdRef = useRef<number | null>(null);
+  const [lastSavedAt, setLastSavedAt] = useState<string>("");
+  const [draftError, setDraftError] = useState("");
+  const [draftLoading, setDraftLoading] = useState(Boolean(resumeDraftId),);
   const { user } = useAuth();
   const { idFacilitate } = useParams<{ idFacilitate: string }>();
   const facilityId = Number(idFacilitate);
-  
+
   const isValidFacilityId = Number.isInteger(facilityId) && facilityId > 0;
 
   const [facility, setFacility] = useState<Facility | null>(null);
@@ -54,6 +70,13 @@ export const BookingWizardPage: React.FC = () => {
   const [completedPayment, setCompletedPayment] = useState<
     PaymentInitiateResponse | PaymentDetail | null
   >(null);
+
+  useEffect(() => {
+  return () => {
+    if (autoSaveTimerRef.current !== null) {
+      clearTimeout(autoSaveTimerRef.current);
+    }
+  };}, []);
 
   useEffect(() => {
     if (!isValidFacilityId) {
@@ -90,22 +113,266 @@ export const BookingWizardPage: React.FC = () => {
     };
   }, [facilityId, isValidFacilityId]);
 
+
+
+  useEffect(() => {
+    if (!resumeDraftId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    getBookingDraft(Number(resumeDraftId))
+      .then(async (draft) => {
+        if (cancelled) return;
+
+        if (draft.facilityId !== facilityId) {
+          throw new Error(
+            "Facilitatea rezervării nu corespunde.",
+          );
+        }
+
+        if (draft.bookingId !== null) {
+          const booking = await unwrap(
+            apiClient.GET("/bookings/{id}", {
+              params: {
+                path: { id: draft.bookingId },
+              },
+            }),
+          );
+
+          if (cancelled) return;
+
+          if (
+            booking.status === "anulata" ||
+            booking.status === "respinsa" ||
+            booking.status === "finalizata"
+          ) {
+            throw new Error(
+              "Această rezervare nu mai poate fi continuată.",
+            );
+          }
+
+          setCreatedBooking(booking);
+        } else if (draft.currentStep > 3) {
+          throw new Error(
+            "Rezervarea asociată nu a fost găsită.",
+          );
+        }
+
+        const savedOptions = draft.formData
+          ? JSON.parse(draft.formData)
+          : null;
+
+        if (draft.currentStep > 1 && !savedOptions) {
+          throw new Error(
+            "Datele rezervării sunt incomplete.",
+          );
+        }
+
+        setDraftId(draft.id);
+        draftIdRef.current = draft.id;
+
+        setCurrentStep(draft.currentStep);
+        setMaxStepReached(draft.maxStepReached);
+        setOptionsData(savedOptions);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setInitError(
+            error instanceof Error
+              ? error.message
+              : "Rezervarea nu a putut fi încărcată.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setDraftLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resumeDraftId, facilityId]);
+
+
+
+
+  const persistDraft = async (
+    step: number,
+    maxStep: number,
+    data: BookingOptionsData | null,
+  ): Promise<boolean> => {
+    if (step > 3 || draftSavingRef.current) {
+      return false;
+    }
+
+    draftSavingRef.current = true;
+    setSavingDraft(true);
+    setDraftError("");
+
+    try {
+      let id = draftIdRef.current ?? draftId;
+
+      if (id === null) {
+        const draft = await createBookingDraft(facilityId);
+
+        id = draft.id;
+        draftIdRef.current = id;
+        setDraftId(id);
+      }
+
+      await updateBookingDraft(
+        id,
+        step,
+        maxStep,
+        data,
+      );
+
+      setLastSavedAt(
+        new Date().toLocaleTimeString("ro-RO", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        }),
+      );
+
+      return true;
+    } catch (error: unknown) {
+      setDraftError(
+        error instanceof Error
+          ? error.message
+          : "Progresul nu a putut fi salvat.",
+      );
+
+      return false;
+    } finally {
+      draftSavingRef.current = false;
+      setSavingDraft(false);
+    }
+  };
+
+
+  const handleOptionsDraftChange = (
+    data: BookingOptionsData,
+  ): void => {
+    pendingOptionsRef.current = data;
+    setOptionsData(data);
+    setMaxStepReached(1);
+
+    if (autoSaveTimerRef.current !== null) {
+      clearTimeout(autoSaveTimerRef.current);
+    }
+
+    const savePending = async (): Promise<void> => {
+      if (draftSavingRef.current) {
+        autoSaveTimerRef.current = setTimeout(
+          () => void savePending(),
+          300,
+        );
+        return;
+      }
+
+      autoSaveTimerRef.current = null;
+
+      const pending = pendingOptionsRef.current;
+      if (!pending) return;
+
+      pendingOptionsRef.current = null;
+
+      await persistDraft(1, 1, pending);
+    };
+
+    autoSaveTimerRef.current = setTimeout(
+      () => void savePending(),
+      700,
+    );
+  };
+
+
+
+  const saveDraftAndExit = async (): Promise<void> => {
+    if (autoSaveTimerRef.current !== null) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+
+    const data =
+      pendingOptionsRef.current ?? optionsData;
+
+    pendingOptionsRef.current = null;
+
+    if (
+      await persistDraft(
+        currentStep,
+        maxStepReached,
+        data,
+      )
+    ) {
+      navigate("/rezervarile-mele");
+    }
+  };
+
+
   const goToStep = (nextStep: number): void => {
     setCurrentStep(nextStep);
     setMaxStepReached((prev) => Math.max(prev, nextStep));
   };
 
-  const handleHeaderStepClick = (stepNumber: number): void => {
-    // După ce rezervarea a fost creată (pasul 4+), blocăm revenirea la pașii 1-3 pentru a evita duplicatele
-    if (createdBooking && stepNumber < 4) {
-      return;
+
+
+  const goToDraftStep = async (
+    nextStep: number,
+    data: BookingOptionsData | null = optionsData,
+  ): Promise<void> => {
+    if (draftSavingRef.current) return;
+
+    if (autoSaveTimerRef.current !== null) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
     }
-    if (stepNumber <= maxStepReached) {
-      setCurrentStep(stepNumber);
+
+    pendingOptionsRef.current = null;
+
+    const nextMaxStep = Math.max(
+      maxStepReached,
+      nextStep,
+    );
+
+    if (
+      await persistDraft(nextStep, nextMaxStep, data)
+    ) {
+      setOptionsData(data);
+      setCurrentStep(nextStep);
+      setMaxStepReached(nextMaxStep);
     }
   };
 
-  if (loadingInit) {
+
+  const handleHeaderStepClick = (
+    stepNumber: number,
+  ): void => {
+    if (savingDraft || stepNumber === currentStep) {
+      return;
+    }
+
+    if (createdBooking && stepNumber < 4) {
+      return;
+    }
+
+    if (stepNumber <= maxStepReached) {
+      if (stepNumber <= 3) {
+        void goToDraftStep(stepNumber);
+      } else {
+        setCurrentStep(stepNumber);
+      }
+    }
+  };
+
+
+  if (loadingInit || draftLoading) {
     return (
       <div className="min-h-screen bg-slate-950 text-white p-10 flex items-center justify-center gap-2 text-sm text-slate-400">
         <Loader2 className="w-5 h-5 animate-spin text-sky-400" />
@@ -196,15 +463,70 @@ export const BookingWizardPage: React.FC = () => {
         </button>
       </div>
 
+
+      {currentStep <= 3 && (
+        <div
+          aria-live="polite"
+          className="flex items-center gap-2 text-xs"
+        >
+          {savingDraft ? (
+            <span className="text-sky-400">
+              Se salvează progresul...
+            </span>
+          ) : lastSavedAt ? (
+            <span className="text-emerald-400">
+              ✓ Progres salvat automat la {lastSavedAt}
+            </span>
+          ) : (
+            <span className="text-slate-400">
+              Progresul se salvează la schimbarea pasului.
+            </span>
+          )}
+        </div>
+      )}
+
+
+      {currentStep <= 3 && (
+        <div className="bg-slate-900 border border-slate-700 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold text-white">
+              Nu dorești să finalizezi acum?
+            </p>
+
+            <p className="text-xs text-slate-400 mt-1">
+              Poți salva progresul și continua ulterior
+              din pagina Rezervările mele.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void saveDraftAndExit()}
+            disabled={savingDraft}
+            className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium cursor-pointer"
+          >
+            {savingDraft
+              ? "Se salvează..."
+              : "Salvează și continuă mai târziu"}
+          </button>
+
+          {draftError && (
+            <p className="w-full text-sm text-rose-400">
+              {draftError}
+            </p>
+          )}
+        </div>
+      )}
+
       {currentStep === 1 && (
         <Options
           facility={facility}
           equipmentCatalog={equipmentCatalog}
           settings={settings}
           initialData={optionsData}
+          onDraftChange={handleOptionsDraftChange}
           onNext={(data) => {
-            setOptionsData(data);
-            goToStep(2);
+            void goToDraftStep(2, data);
           }}
         />
       )}
@@ -214,19 +536,20 @@ export const BookingWizardPage: React.FC = () => {
           options={optionsData}
           user={user}
           currency={settings?.currency}
-          onNext={() => goToStep(3)}
-          onBack={() => setCurrentStep(1)}
+          onNext={() => void goToDraftStep(3)}
+          onBack={() => void goToDraftStep(1)}
         />
       )}
 
       {currentStep === 3 && optionsData && (
         <Terms
           options={optionsData}
+          draftId={draftId}
           onBookingCreated={(booking) => {
             setCreatedBooking(booking);
             goToStep(4);
           }}
-          onBack={() => setCurrentStep(2)}
+          onBack={() => void goToDraftStep(2)}
         />
       )}
 
@@ -238,7 +561,7 @@ export const BookingWizardPage: React.FC = () => {
             setCompletedPayment(payment);
             goToStep(5);
           }}
-          onBack={() => goToStep(5)}
+          onBack={() => navigate("/rezervarile-mele")}
         />
       )}
 

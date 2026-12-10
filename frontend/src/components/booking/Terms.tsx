@@ -8,15 +8,19 @@ import {
   type Terms as TermsDto,
 } from "../../api";
 import type { BookingOptionsData } from "./Options";
+import { submitBookingDraft } from "../../api/bookingDrafts";
 
 interface TermsProps {
   options: BookingOptionsData;
+  draftId: number | null;
   onBookingCreated: (booking: BookingDetail) => void;
   onBack: () => void;
 }
 
+
 export const Terms: React.FC<TermsProps> = ({
   options,
+  draftId,
   onBookingCreated,
   onBack,
 }) => {
@@ -68,17 +72,24 @@ export const Terms: React.FC<TermsProps> = ({
     setErrorMessage("");
 
     try {
-      const createdBooking = await unwrap(
-        apiClient.POST("/bookings", {
-          body: {
-            facilityId: options.facilityId,
-            type: options.type,
-            startAt: options.startAt,
-            hoursCount: options.hoursCount,
-            termsVersionId: terms.id,
-            equipment: options.equipmentRequest,
-          },
-        }),
+
+      if (draftId === null) {
+        setErrorMessage(
+          "Progresul rezervării nu a fost salvat.",
+        );
+        return;
+      }
+
+      const createdBooking = await submitBookingDraft(
+        draftId,
+        {
+          facilityId: options.facilityId,
+          type: options.type,
+          startAt: options.startAt,
+          hoursCount: options.hoursCount,
+          termsVersionId: terms.id,
+          equipment: options.equipmentRequest,
+        },
       );
 
       onBookingCreated(createdBooking);

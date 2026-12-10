@@ -68,8 +68,10 @@ public class PaymentService {
         PaymentMethod method = request.getMethod();
         Map<String, Object> pending = findPendingPayment(request.getBookingId());
         if (pending != null && method.getValue().equals(pending.get("method").toString())) {
-            return toInitiateResponse(PaymentRules.toPaymentDetail(pending));
-        }
+            PaymentDetail existing = PaymentRules.toPaymentDetail(pending);
+            completeBookingDraft(existing);
+            return toInitiateResponse(existing);
+}
         if (pending != null) {
             jdbcTemplate.update(
                     "UPDATE payments SET status = 'esuata', failure_reason = ? WHERE id = ?",
@@ -79,6 +81,7 @@ public class PaymentService {
         long paymentId = insertPayment(request.getBookingId(), (BigDecimal) booking.get("total_amount"), method, now);
         PaymentDetail created = getPaymentRow(paymentId);
         notifyIfPaid(created);
+        completeBookingDraft(created);
         return toInitiateResponse(created);
     }
 
@@ -118,6 +121,7 @@ public class PaymentService {
                 Timestamp.valueOf(now), "SIM-" + UUID.randomUUID(), paymentId);
         PaymentDetail paid = getPaymentRow(paymentId);
         notifyIfPaid(paid);
+        completeBookingDraft(paid);
         return paid;
     }
 
@@ -235,4 +239,26 @@ public class PaymentService {
                 .map(user -> user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Utilizator negăsit."));
     }
+
+
+    private void completeBookingDraft(PaymentDetail payment) {
+
+        boolean completed =
+                payment.getStatus() == PaymentStatus.REUSITA
+                || (
+                    payment.getMethod() == PaymentMethod.NUMERAR
+                    && payment.getStatus() == PaymentStatus.INITIATA
+                );
+
+        if (completed) {
+            jdbcTemplate.update(
+                    """
+                    DELETE FROM booking_drafts
+                    WHERE booking_id = ?
+                    """,
+                    payment.getBookingId()
+            );
+        }
+    }
+
 }
