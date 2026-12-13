@@ -5,11 +5,10 @@ import com.usv.app.service.AdminFacilityService;
 import com.usv.app.service.AdminSettingsService;
 import com.usv.app.service.AdminStatsService;
 import com.usv.app.service.AdminUserService;
+import com.usv.app.service.AuditService;
 import com.usv.app.service.BookingService;
 import com.usv.app.service.FacilityBlockService;
 
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,6 +21,7 @@ import ro.usv.sport.dto.AdminStats;
 import ro.usv.sport.dto.AdminUser;
 import ro.usv.sport.dto.AppSettings;
 import ro.usv.sport.dto.AppSettingsPatch;
+import ro.usv.sport.dto.AuditLogPage;
 import ro.usv.sport.dto.CreateTermsRequest;
 import ro.usv.sport.dto.Equipment;
 import ro.usv.sport.dto.EquipmentPatch;
@@ -57,6 +57,7 @@ public class AdminController implements AdminApi {
     private final AdminStatsService adminStatsService;
     private final AdminCalendarService adminCalendarService;
     private final AdminSettingsService adminSettingsService;
+    private final AuditService auditService;
 
     @Override
     public ResponseEntity<List<AdminBookingRequest>> listAdminBookings(BookingStatus status) {
@@ -77,12 +78,12 @@ public class AdminController implements AdminApi {
     }
 
     @Override
-    public ResponseEntity<FacilityBlock> createFacilityBlock(@Valid FacilityBlockRequest facilityBlockRequest) {
+    public ResponseEntity<FacilityBlock> createFacilityBlock(FacilityBlockRequest facilityBlockRequest) {
         return ResponseEntity.status(201).body(facilityBlockService.create(facilityBlockRequest));
     }
 
     @Override
-    public ResponseEntity<List<FacilityBlock>> listFacilityBlocks(@Min(1) @Valid Long facilityId) {
+    public ResponseEntity<List<FacilityBlock>> listFacilityBlocks(Long facilityId) {
         return ResponseEntity.ok(facilityBlockService.list(facilityId));
     }
 
@@ -98,7 +99,7 @@ public class AdminController implements AdminApi {
     }
 
     @Override
-    public ResponseEntity<Facility> createFacility(@Valid FacilityRequest facilityRequest) {
+    public ResponseEntity<Facility> createFacility(FacilityRequest facilityRequest) {
         return ResponseEntity.status(201).body(adminFacilityService.create(facilityRequest));
     }
 
@@ -108,7 +109,7 @@ public class AdminController implements AdminApi {
     }
 
     @Override
-    public ResponseEntity<Facility> updateFacility(Long id, @Valid FacilityPatch facilityPatch) {
+    public ResponseEntity<Facility> updateFacility(Long id, FacilityPatch facilityPatch) {
         return ResponseEntity.ok(adminFacilityService.update(id, facilityPatch));
     }
 
@@ -119,7 +120,7 @@ public class AdminController implements AdminApi {
     }
 
     @Override
-    public ResponseEntity<Facility> replaceFacilityHours(Long id, @Valid List<FacilityHours> facilityHours) {
+    public ResponseEntity<Facility> replaceFacilityHours(Long id, List<FacilityHours> facilityHours) {
         return ResponseEntity.ok(adminFacilityService.replaceHours(id, facilityHours));
     }
 
@@ -135,17 +136,17 @@ public class AdminController implements AdminApi {
     }
 
     @Override
-    public ResponseEntity<AdminCreatedUser> createAdminUser(@Valid CreateUserRequest createUserRequest) {
+    public ResponseEntity<AdminCreatedUser> createAdminUser(CreateUserRequest createUserRequest) {
         return ResponseEntity.status(201).body(adminUserService.createUser(createUserRequest));
     }
 
     @Override
-    public ResponseEntity<AdminUserDetail> updateAdminUser(Long id, @Valid UpdateAdminUserRequest updateAdminUserRequest) {
+    public ResponseEntity<AdminUserDetail> updateAdminUser(Long id, UpdateAdminUserRequest updateAdminUserRequest) {
         return ResponseEntity.ok(adminUserService.updateUser(id, updateAdminUserRequest));
     }
 
     @Override
-    public ResponseEntity<AdminUserDetail> verifyUserStatus(Long id, @Valid VerifyStatusRequest verifyStatusRequest) {
+    public ResponseEntity<AdminUserDetail> verifyUserStatus(Long id, VerifyStatusRequest verifyStatusRequest) {
         return ResponseEntity.ok(adminUserService.verifyStatus(id, verifyStatusRequest));
     }
 
@@ -206,7 +207,7 @@ public class AdminController implements AdminApi {
     }
 
     @Override
-    public ResponseEntity<AppSettings> updateAppSettings(@Valid AppSettingsPatch appSettingsPatch) {
+    public ResponseEntity<AppSettings> updateAppSettings(AppSettingsPatch appSettingsPatch) {
         return ResponseEntity.ok(adminSettingsService.updateSettings(appSettingsPatch));
     }
 
@@ -216,7 +217,7 @@ public class AdminController implements AdminApi {
     }
 
     @Override
-    public ResponseEntity<TermsVersion> publishTermsVersion(@Valid CreateTermsRequest createTermsRequest) {
+    public ResponseEntity<TermsVersion> publishTermsVersion(CreateTermsRequest createTermsRequest) {
         return ResponseEntity.status(201).body(adminSettingsService.publishTerms(createTermsRequest));
     }
 
@@ -226,12 +227,12 @@ public class AdminController implements AdminApi {
     }
 
     @Override
-    public ResponseEntity<Equipment> createEquipment(@Valid EquipmentRequest equipmentRequest) {
+    public ResponseEntity<Equipment> createEquipment(EquipmentRequest equipmentRequest) {
         return ResponseEntity.status(201).body(adminSettingsService.createEquipment(equipmentRequest));
     }
 
     @Override
-    public ResponseEntity<Equipment> updateEquipment(Long id, @Valid EquipmentPatch equipmentPatch) {
+    public ResponseEntity<Equipment> updateEquipment(Long id, EquipmentPatch equipmentPatch) {
         return ResponseEntity.ok(adminSettingsService.updateEquipment(id, equipmentPatch));
     }
 
@@ -239,5 +240,10 @@ public class AdminController implements AdminApi {
     public ResponseEntity<Void> deleteEquipment(Long id) {
         adminSettingsService.deactivateEquipment(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<AuditLogPage> listAuditLog(Long actorId, String entity, Integer page, Integer size) {
+        return ResponseEntity.ok(auditService.list(actorId, entity, page, size));
     }
 }
