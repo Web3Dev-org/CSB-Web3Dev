@@ -138,9 +138,12 @@ public class BookingService {
         LocalDateTime startLocal = startZoned.toLocalDateTime();
         BookingWindow.validate(startLocal, nowLocal, getIntSetting("booking_horizon_days", 7));
 
-        // 2. Verificare statut și reducere utilizator
+        // 2. Verificare statut și reducere utilizator.
+        // KAN-88: reducerea se aplică DOAR dacă statutul este verificat de admin
+        // (status_verified = TRUE); un cont neverificat primește reducere 0.
         Map<String, Object> userRow = jdbcTemplate.queryForList(
-                "SELECT u.is_active, us.discount_percent " +
+                "SELECT u.is_active, " +
+                        "CASE WHEN u.status_verified = TRUE THEN us.discount_percent ELSE 0 END AS discount_percent " +
                         "FROM users u JOIN user_statuses us ON us.code = u.status_code " +
                         "WHERE u.id = ?",
                 userId).stream().findFirst()

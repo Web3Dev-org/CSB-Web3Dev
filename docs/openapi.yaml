@@ -1608,7 +1608,7 @@ components:
           format: decimal
           minimum: 0
           maximum: 100
-          description: Procentul de reducere asociat statutului (`0` - `100`)
+          description: Reducerea efectivă curentă aplicată la rezervări — este `0` dacă statutul nu este verificat (`statusVerified = false`), indiferent de `statusCode`
           example: 50.00
         statusVerified:
           type: boolean

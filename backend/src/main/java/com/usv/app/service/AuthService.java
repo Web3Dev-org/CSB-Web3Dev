@@ -55,7 +55,8 @@ public class AuthService {
 
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT u.id, u.email, u.password_hash, u.full_name, u.phone, u.role, " +
-                "u.status_code, us.label AS status_label, us.discount_percent, " +
+                "u.status_code, us.label AS status_label, " +
+                "CASE WHEN u.status_verified = TRUE THEN us.discount_percent ELSE 0 END AS discount_percent, " +
                 "u.status_verified, u.notify_in_app, u.notify_email, u.reminder_minutes, " +
                 "u.is_active, u.created_at " +
                 "FROM users u " +
@@ -136,7 +137,8 @@ public class AuthService {
 
         Map<String, Object> createdRow = jdbcTemplate.queryForList(
                 "SELECT u.id, u.email, u.full_name, u.phone, u.role, " +
-                "u.status_code, us.label AS status_label, us.discount_percent, " +
+                "u.status_code, us.label AS status_label, " +
+                "CASE WHEN u.status_verified = TRUE THEN us.discount_percent ELSE 0 END AS discount_percent, " +
                 "u.status_verified, u.notify_in_app, u.notify_email, u.reminder_minutes, " +
                 "u.created_at " +
                 "FROM users u " +
