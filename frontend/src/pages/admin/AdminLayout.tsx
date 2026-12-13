@@ -8,7 +8,9 @@ interface AdminTab {
 
 // Tab-urile panoului de administrare (KAN-91 … KAN-98)
 const TABS: AdminTab[] = [
+  { to: "/admin/overview", label: "Prezentare generală" },
   { to: "/admin/requests", label: "Cereri" },
+  { to: "/admin/calendar", label: "Calendar" },
   { to: "/admin/blocks", label: "Blocări" },
   { to: "/admin/facilities", label: "Facilități" },
   { to: "/admin/users", label: "Utilizatori" },
@@ -48,7 +50,7 @@ export const AdminLayout: React.FC = () => {
 };
 
 export const AdminIndexRedirect: React.FC = () => (
-  <Navigate to="/admin/requests" replace />
+  <Navigate to="/admin/overview" replace />
 );
 
 export default AdminLayout;

@@ -1763,6 +1763,145 @@ paths:
         default:
           $ref: '#/components/responses/UnexpectedError'
 
+  /admin/stats:
+    get:
+      tags:
+        - Admin
+      operationId: getAdminStats
+      summary: Statistici pentru panoul admin (KPI)
+      description: KPI globali — utilizatori, coada de verificare, cereri în așteptare, rezervări, încasări și ocupare per facilitate (perioada curentă, următoarele 7 zile).
+      responses:
+        '200':
+          description: Statistici agregate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/calendar:
+    get:
+      tags:
+        - Admin
+      operationId: getAdminCalendar
+      summary: Calendar admin al tuturor activităților planificate
+      description: Grilă orară pe zile pentru o facilitate într-un interval `[from, to]` — fiecare slot are status (`disponibil`/`rezervare`/`blocat`/`inchis`) și, pentru rezervări, clientul și statusul rezervării; pentru blocări, motivul.
+      parameters:
+        - name: facilityId
+          in: query
+          required: true
+          description: Facilitatea pentru care si afișează calendarul
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: from
+          in: query
+          required: true
+          description: Prima zi inclusă (ISO 8601, `YYYY-MM-DD`)
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: Ultima zi inclusă (ISO 8601, `YYYY-MM-DD`)
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Zilele calendarului cu sloturile orare
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminCalendarDay'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/bookings/{id}:
+    get:
+      tags:
+        - Admin
+      operationId: getAdminBooking
+      summary: Detaliu complet rezervare (admin vede și clientul)
+      description: Spre deosebire de `GET /bookings/{id}` (doar proprietarul), adminul vede rezervarea împreună cu datele clientului.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Detaliul rezervării cu datele clientului
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminBookingDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/bookings/{id}/cancel:
+    post:
+      tags:
+        - Admin
+      operationId: cancelAdminBooking
+      summary: Admin anulează orice rezervare activă
+      description: Anulează o rezervare `in_asteptare` sau `aprobata` cu motiv — sloturile se eliberează automat (trigger), clientul primește notificare `anulare` și acțiunea este înregistrată în audit_log.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelBookingRequest'
+      responses:
+        '200':
+          description: Rezervare anulată de admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
   /admin/admins:
     get:
       tags:
@@ -3714,6 +3853,194 @@ components:
           type: string
           description: Noua parolă temporară (afișată o singură dată); invalidează token-urile JWT vechi
           example: 'xK9#mQ2$vL8pR4tW'
+
+    AdminStats:
+      type: object
+      required:
+        - totalUsers
+        - verifiedUsers
+        - unverifiedStudents
+        - pendingRequests
+        - bookingsToday
+        - activeFutureBookings
+        - revenueToday
+        - revenueMonth
+        - unpaidAmount
+        - occupancy
+      properties:
+        totalUsers:
+          type: integer
+          format: int64
+          description: Număr total de conturi
+          example: 57
+        verifiedUsers:
+          type: integer
+          format: int64
+          description: Conturi cu statut verificat (eligibile de reduceri)
+          example: 40
+        unverifiedStudents:
+          type: integer
+          format: int64
+          description: Coada de verificare — studenți neverificați
+          example: 12
+        pendingRequests:
+          type: integer
+          format: int64
+          description: Cereri de rezervare în așteptare
+          example: 5
+        bookingsToday:
+          type: integer
+          format: int64
+          description: Rezervări care încep azi
+          example: 8
+        activeFutureBookings:
+          type: integer
+          format: int64
+          description: Rezervări active (în așteptare/aprobate) cu start în viitor
+          example: 23
+        revenueToday:
+          type: number
+          format: decimal
+          description: Încasări din plăți `reusita` de azi, în RON
+          example: 320.00
+        revenueMonth:
+          type: number
+          format: decimal
+          description: Încasări din plăți `reusita` din luna curentă, în RON
+          example: 4250.00
+        unpaidAmount:
+          type: number
+          format: decimal
+          description: Suma totală a rezervărilor active (în așteptare/aprobate) fără plată reușită
+          example: 180.00
+        occupancy:
+          type: array
+          description: Ocupare per facilitate — ore ocupate vs ore program în perioada curentă (următoarele 7 zile)
+          items:
+            $ref: '#/components/schemas/FacilityOccupancy'
+
+    FacilityOccupancy:
+      type: object
+      required:
+        - facilityId
+        - facilityName
+        - occupiedHours
+        - programHours
+        - occupancyPercent
+      properties:
+        facilityId:
+          type: integer
+          format: int64
+          example: 1
+        facilityName:
+          type: string
+          example: Sala Polivalentă
+        occupiedHours:
+          type: integer
+          format: int64
+          description: Ore ocupate (rezervări + blocări) în perioada analizată
+          example: 21
+        programHours:
+          type: integer
+          format: int64
+          description: Ore de program ale facilității în perioada analizată
+          example: 91
+        occupancyPercent:
+          type: number
+          format: decimal
+          minimum: 0
+          maximum: 100
+          description: Procent de ocupare (`ocupate / program * 100`, `0` dacă nu e program)
+          example: 23.08
+
+    AdminCalendarDay:
+      type: object
+      required:
+        - date
+        - slots
+      properties:
+        date:
+          type: string
+          format: date
+          description: Ziua calendarului (`YYYY-MM-DD`, Europe/Bucharest)
+          example: '2026-12-15'
+        slots:
+          type: array
+          description: Cele 24 de sloturi orare ale zilei
+          items:
+            $ref: '#/components/schemas/AdminCalendarSlot'
+
+    AdminCalendarSlot:
+      type: object
+      required:
+        - startTime
+        - status
+      properties:
+        startTime:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):00$'
+          description: Ora locală fixă de început a slotului (`HH:00`)
+          example: '18:00'
+        status:
+          type: string
+          enum:
+            - disponibil
+            - rezervare
+            - blocat
+            - inchis
+          description: Starea slotului
+          example: rezervare
+        bookingId:
+          type: integer
+          format: int64
+          nullable: true
+          description: ID-ul rezervării (doar pentru `status = rezervare`)
+          example: 101
+        clientName:
+          type: string
+          nullable: true
+          description: Numele clientului (doar pentru `status = rezervare`)
+          example: Ion Popescu
+        bookingStatus:
+          type: string
+          nullable: true
+          description: Statusul rezervării (`in_asteptare` / `aprobata` / ...)
+          enum:
+            - in_asteptare
+            - aprobata
+            - respinsa
+            - anulata
+            - finalizata
+          example: aprobata
+        reason:
+          type: string
+          nullable: true
+          description: Motivul blocării (doar pentru `status = blocat`)
+          example: Mentenanță
+
+    AdminBookingDetail:
+      allOf:
+        - $ref: '#/components/schemas/BookingDetail'
+        - type: object
+          required:
+            - userId
+            - userEmail
+            - userFullName
+          properties:
+            userId:
+              type: integer
+              format: int64
+              description: ID-ul clientului
+              example: 42
+            userEmail:
+              type: string
+              format: email
+              description: Emailul clientului
+              example: ion.popescu@student.usv.ro
+            userFullName:
+              type: string
+              description: Numele clientului
+              example: Ion Popescu
 
     # ==================== ERRORS (RFC 7807) ====================
 

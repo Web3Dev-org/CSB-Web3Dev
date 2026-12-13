@@ -21,6 +21,7 @@ import ro.usv.sport.dto.BookingStatus;
 import ro.usv.sport.dto.BookingSummary;
 import ro.usv.sport.dto.BookingType;
 import ro.usv.sport.dto.NotificationType;
+import ro.usv.sport.dto.AdminBookingDetail;
 import ro.usv.sport.dto.AdminBookingRequest;
 
 import java.math.BigDecimal;
@@ -49,6 +50,7 @@ public class BookingService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final FacilityScheduleRepository scheduleRepository;
+    private final AuditService auditService;
 
     private record EquipmentLine(Long equipmentId, String name, int quantity, BigDecimal unitPrice) {
     }
@@ -562,6 +564,77 @@ public class BookingService {
         notificationService.notifyBookingOwner(id, NotificationType.ANULARE,
                 NotificationMessages.bookingRejected(id, rejected.getFacilityName(), rejected.getStartAt(), reason));
         return rejected;
+    }
+
+    /**
+     * KAN-96: detaliu rezervare pentru admin — include și datele clientului
+     * (spre deosebire de {@link #getMyBookingById}, care e doar al proprietarului).
+     */
+    @Transactional(readOnly = true)
+    public AdminBookingDetail getAdminBookingById(Long id) {
+        BookingDetail detail = getBookingDetailById(id); // aruncă 404 dacă nu există
+
+        Map<String, Object> userRow = jdbcTemplate.queryForList(
+                "SELECT u.id, u.email, u.full_name FROM bookings b JOIN users u ON u.id = b.user_id WHERE b.id = ?",
+                id).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rezervarea nu a fost găsită."));
+
+        AdminBookingDetail adminDetail = new AdminBookingDetail();
+        adminDetail.setId(detail.getId());
+        adminDetail.setFacilityId(detail.getFacilityId());
+        adminDetail.setFacilityName(detail.getFacilityName());
+        adminDetail.setType(detail.getType());
+        adminDetail.setStatus(detail.getStatus());
+        adminDetail.setStartAt(detail.getStartAt());
+        adminDetail.setHoursCount(detail.getHoursCount());
+        adminDetail.setTotalAmount(detail.getTotalAmount());
+        adminDetail.setIsActiveBooking(detail.getIsActiveBooking());
+        adminDetail.setCanCancel(detail.getCanCancel());
+        adminDetail.setUnitPrice(detail.getUnitPrice());
+        adminDetail.setBaseAmount(detail.getBaseAmount());
+        adminDetail.setEquipmentAmount(detail.getEquipmentAmount());
+        adminDetail.setDiscountPercent(detail.getDiscountPercent());
+        adminDetail.setDiscountAmount(detail.getDiscountAmount());
+        adminDetail.setTermsVersionId(detail.getTermsVersionId());
+        adminDetail.setApprovedAt(detail.getApprovedAt());
+        adminDetail.setCancelledAt(detail.getCancelledAt());
+        adminDetail.setCancelReason(detail.getCancelReason());
+        adminDetail.setCreatedAt(detail.getCreatedAt());
+        adminDetail.setEquipmentList(detail.getEquipmentList());
+        adminDetail.setUserId(((Number) userRow.get("id")).longValue());
+        adminDetail.setUserEmail(userRow.get("email").toString());
+        adminDetail.setUserFullName(userRow.get("full_name").toString());
+        return adminDetail;
+    }
+
+    /**
+     * KAN-96: admin anulează orice rezervare activă; sloturile se eliberează
+     * (trigger + ștergere idempotentă), clientul e notificat, acțiunea e în audit_log.
+     */
+    @Transactional
+    public BookingDetail cancelBookingByAdmin(Long id, String reason) {
+        Long adminId = getCurrentUserId();
+        String currentStatus = getBookingStatusOrThrow(id);
+
+        if (!"in_asteptare".equals(currentStatus) && !"aprobata".equals(currentStatus)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Doar rezervările active (în așteptare sau aprobate) pot fi anulate de admin.");
+        }
+
+        Timestamp nowTs = Timestamp.valueOf(LocalDateTime.now(BUCHAREST_ZONE));
+        jdbcTemplate.update(
+                "UPDATE bookings SET status = 'anulata', cancelled_at = ?, cancel_reason = ? WHERE id = ?",
+                nowTs, reason, id);
+        // Siguranță suplimentară pentru eliberarea sloturilor (idempotentă alături de trigger)
+        jdbcTemplate.update("DELETE FROM booking_slots WHERE booking_id = ?", id);
+
+        BookingDetail cancelled = getBookingDetailById(id);
+        notificationService.notifyBookingOwner(id, NotificationType.ANULARE,
+                NotificationMessages.bookingCancelled(id, cancelled.getFacilityName(), cancelled.getStartAt()));
+        auditService.log("booking.cancel", "booking", id,
+                "{\"by\":" + adminId + ",\"reason\":"
+                        + (reason == null ? "null" : "\"" + reason.replace("\\", "\\\\").replace("\"", "\\\"") + "\"") + "}");
+        return cancelled;
     }
 
     private String getBookingStatusOrThrow(Long id) {

@@ -25,6 +25,8 @@ import { UsersPage } from "./pages/admin/UsersPage";
 import { UserDetailPage } from "./pages/admin/UserDetailPage";
 import { CreateUserPage } from "./pages/admin/CreateUserPage";
 import { AdminsPage } from "./pages/admin/AdminsPage";
+import { OverviewPage } from "./pages/admin/OverviewPage";
+import { CalendarPage } from "./pages/admin/CalendarPage";
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -101,7 +103,9 @@ const AppShell: React.FC = () => {
             }
           >
             <Route index element={<AdminIndexRedirect />} />
+            <Route path="overview" element={<OverviewPage />} />
             <Route path="requests" element={<RequestsPage />} />
+            <Route path="calendar" element={<CalendarPage />} />
             <Route path="blocks" element={<BlocksPage />} />
             <Route path="facilities" element={<FacilitiesPage />} />
             <Route path="users" element={<UsersPage />} />

@@ -1,6 +1,8 @@
 package com.usv.app.controller;
 
+import com.usv.app.service.AdminCalendarService;
 import com.usv.app.service.AdminFacilityService;
+import com.usv.app.service.AdminStatsService;
 import com.usv.app.service.AdminUserService;
 import com.usv.app.service.BookingService;
 import com.usv.app.service.FacilityBlockService;
@@ -11,8 +13,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import ro.usv.sport.api.AdminApi;
+import ro.usv.sport.dto.AdminBookingDetail;
 import ro.usv.sport.dto.AdminBookingRequest;
+import ro.usv.sport.dto.AdminCalendarDay;
 import ro.usv.sport.dto.AdminCreatedUser;
+import ro.usv.sport.dto.AdminStats;
 import ro.usv.sport.dto.AdminUser;
 import ro.usv.sport.dto.AdminUserDetail;
 import ro.usv.sport.dto.AdminUserPage;
@@ -30,6 +35,7 @@ import ro.usv.sport.dto.FacilityHours;
 import ro.usv.sport.dto.FacilityPatch;
 import ro.usv.sport.dto.FacilityRequest;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -40,6 +46,8 @@ public class AdminController implements AdminApi {
     private final FacilityBlockService facilityBlockService;
     private final AdminFacilityService adminFacilityService;
     private final AdminUserService adminUserService;
+    private final AdminStatsService adminStatsService;
+    private final AdminCalendarService adminCalendarService;
 
     @Override
     public ResponseEntity<List<AdminBookingRequest>> listAdminBookings(BookingStatus status) {
@@ -165,5 +173,26 @@ public class AdminController implements AdminApi {
     @Override
     public ResponseEntity<AdminUserDetail> demoteAdmin(Long id) {
         return ResponseEntity.ok(adminUserService.demote(id));
+    }
+
+    @Override
+    public ResponseEntity<AdminStats> getAdminStats() {
+        return ResponseEntity.ok(adminStatsService.getStats());
+    }
+
+    @Override
+    public ResponseEntity<List<AdminCalendarDay>> getAdminCalendar(Long facilityId, LocalDate from, LocalDate to) {
+        return ResponseEntity.ok(adminCalendarService.getCalendar(facilityId, from, to));
+    }
+
+    @Override
+    public ResponseEntity<AdminBookingDetail> getAdminBooking(Long id) {
+        return ResponseEntity.ok(bookingService.getAdminBookingById(id));
+    }
+
+    @Override
+    public ResponseEntity<BookingDetail> cancelAdminBooking(Long id, CancelBookingRequest cancelBookingRequest) {
+        String reason = cancelBookingRequest != null ? cancelBookingRequest.getReason() : null;
+        return ResponseEntity.ok(bookingService.cancelBookingByAdmin(id, reason));
     }
 }
