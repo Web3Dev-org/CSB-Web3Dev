@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: Rezervări Sport USV API
-  version: 1.4.0
+  version: 1.5.0
   description: |
     Contractul RESTful (Design-First) pentru platforma de rezervări baze sportive USV.
 
@@ -984,6 +984,65 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /notifications/{id}:
+    delete:
+      tags:
+        - Notifications
+      operationId: deleteNotification
+      summary: Șterge o notificare din istoric
+      description: Șterge definitiv notificarea specificată, doar dacă aparține utilizatorului autentificat (altfel `404`/`403`).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '204':
+          description: Notificare ștearsă
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /notifications/read-all:
+    post:
+      tags:
+        - Notifications
+      operationId: markAllNotificationsAsRead
+      summary: Marchează toate notificările ca citite
+      description: Setează `isRead = true` pentru toate notificările utilizatorului autentificat.
+      responses:
+        '204':
+          description: Toate notificările marcate ca citite
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /notifications/read:
+    delete:
+      tags:
+        - Notifications
+      operationId: deleteReadNotifications
+      summary: Șterge din istoric toate notificările deja citite
+      description: Șterge definitiv toate notificările cu `isRead = true` ale utilizatorului autentificat („șterge din istoric ce am văzut”).
+      responses:
+        '204':
+          description: Notificările citite au fost șterse
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/ServerError'
         default:

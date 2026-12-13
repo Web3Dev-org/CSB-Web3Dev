@@ -75,6 +75,46 @@ public class NotificationService {
     }
 
     /**
+     * KAN-90: șterge o notificare din istoric, doar dacă aparține utilizatorului curent.
+     */
+    @Transactional
+    public void deleteMine(Long notificationId) {
+        Long userId = getCurrentUserId();
+        int deleted = jdbcTemplate.update(
+                "DELETE FROM notifications WHERE id = ? AND user_id = ?",
+                notificationId, userId);
+        if (deleted == 0) {
+            List<Long> owners = jdbcTemplate.queryForList(
+                    "SELECT user_id FROM notifications WHERE id = ?", Long.class, notificationId);
+            if (owners.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Notificarea nu a fost găsită.");
+            }
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Nu aveți acces la această notificare.");
+        }
+    }
+
+    /**
+     * KAN-90: marchează toate notificările utilizatorului curent ca citite.
+     */
+    @Transactional
+    public void markAllAsRead() {
+        Long userId = getCurrentUserId();
+        jdbcTemplate.update("UPDATE notifications SET is_read = TRUE WHERE user_id = ?", userId);
+    }
+
+    /**
+     * KAN-90: șterge din istoric toate notificările deja citite ale utilizatorului curent.
+     *
+     * @return numărul de notificări șterse
+     */
+    @Transactional
+    public int deleteReadMine() {
+        Long userId = getCurrentUserId();
+        return jdbcTemplate.update(
+                "DELETE FROM notifications WHERE user_id = ? AND is_read = TRUE", userId);
+    }
+
+    /**
      * Trimite memento-urile scadente: rezervări active care încep în următoarele
      * {@code users.reminder_minutes} minute și nu au primit încă memento.
      * Fiecare rezervare este „revendicată” atomic prin {@code reminder_sent_at}, deci
