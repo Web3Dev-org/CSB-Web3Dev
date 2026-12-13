@@ -37,7 +37,9 @@ type ModalKind =
   | "reset"
   | "resetResult"
   | "edit"
-  | "deactivate";
+  | "deactivate"
+  | "promote"
+  | "demote";
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("ro-RO", {
@@ -160,6 +162,24 @@ export const UserDetailPage: React.FC = () => {
         apiClient.PATCH("/admin/users/{id}", {
           params: { path: { id: userId } },
           body: { fullName: editName.trim(), phone: editPhone.trim() || null },
+        }),
+      );
+    });
+
+  const handlePromote = () =>
+    void runAction(async () => {
+      await unwrap(
+        apiClient.POST("/admin/users/{id}/promote", {
+          params: { path: { id: userId } },
+        }),
+      );
+    });
+
+  const handleDemote = () =>
+    void runAction(async () => {
+      await unwrap(
+        apiClient.POST("/admin/users/{id}/demote", {
+          params: { path: { id: userId } },
         }),
       );
     });
@@ -338,6 +358,25 @@ export const UserDetailPage: React.FC = () => {
               </>
             )}
           </button>
+          {user.role === "admin" ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setModal("demote")}
+              className={`${btnBase} border-amber-700/70 text-amber-400 hover:bg-amber-600 hover:text-white`}
+            >
+              <ShieldOff className="w-4 h-4" /> Retrage drepturi admin
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setModal("promote")}
+              className={`${btnBase} border-sky-700/70 text-sky-400 hover:bg-sky-600 hover:text-white`}
+            >
+              <ShieldCheck className="w-4 h-4" /> Promovează ca admin
+            </button>
+          )}
         </div>
       </section>
 
@@ -555,6 +594,65 @@ export const UserDetailPage: React.FC = () => {
                     className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
                   >
                     Salvează
+                  </button>
+                </div>
+              </>
+            )}
+
+            {modal === "promote" && (
+              <>
+                <h3 className="mb-3 text-lg font-bold text-white">
+                  Promovezi pe {user.fullName} ca admin?
+                </h3>
+                <p className="mb-4 text-xs text-slate-400">
+                  Efectul este imediat (rolul se re-citește din baza de date la
+                  fiecare request). Adminii pot gestiona facilități, utilizatori,
+                  setări și auditul.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModal(null)}
+                    className="rounded-xl border border-slate-600 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700"
+                  >
+                    Anulează
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handlePromote}
+                    className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+                  >
+                    Confirmă promovarea
+                  </button>
+                </div>
+              </>
+            )}
+
+            {modal === "demote" && (
+              <>
+                <h3 className="mb-3 text-lg font-bold text-white">
+                  Retragi drepturile de admin lui {user.fullName}?
+                </h3>
+                <p className="mb-4 text-xs text-slate-400">
+                  Contul devine utilizator obișnuit. Nu se poate retrograda ultimul
+                  admin activ.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModal(null)}
+                    className="rounded-xl border border-slate-600 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700"
+                  >
+                    Anulează
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleDemote}
+                    className="rounded-xl bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+                  >
+                    Confirmă retragerea
                   </button>
                 </div>
               </>

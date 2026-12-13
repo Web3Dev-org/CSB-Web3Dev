@@ -12,6 +12,7 @@ const TABS: AdminTab[] = [
   { to: "/admin/blocks", label: "Blocări" },
   { to: "/admin/facilities", label: "Facilități" },
   { to: "/admin/users", label: "Utilizatori" },
+  { to: "/admin/admins", label: "Admini" },
 ];
 
 export const AdminLayout: React.FC = () => {

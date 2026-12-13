@@ -1763,6 +1763,87 @@ paths:
         default:
           $ref: '#/components/responses/UnexpectedError'
 
+  /admin/admins:
+    get:
+      tags:
+        - Admin
+      operationId: listAdmins
+      summary: Lista conturilor cu rol admin
+      description: Returnează toate conturile cu `role = admin` (active și inactive).
+      responses:
+        '200':
+          description: Lista adminilor
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/promote:
+    post:
+      tags:
+        - Admin
+      operationId: promoteUserToAdmin
+      summary: Promovează un utilizator ca admin
+      description: Setează `role = admin`; efectul este imediat la următorul request (rolul se re-citește din DB). Idempotent dacă este deja admin.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Utilizator promovat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/demote:
+    post:
+      tags:
+        - Admin
+      operationId: demoteAdmin
+      summary: Retrage drepturile de admin (demote la user)
+      description: Setează `role = user`. Protecții — (a) nu te poți retrograda pe tine însuți (403), (b) trebuie să rămână cel puțin un admin activ (409).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Admin retrogradat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
 components:
 
   securitySchemes:

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ro.usv.sport.api.AdminApi;
 import ro.usv.sport.dto.AdminBookingRequest;
 import ro.usv.sport.dto.AdminCreatedUser;
+import ro.usv.sport.dto.AdminUser;
 import ro.usv.sport.dto.AdminUserDetail;
 import ro.usv.sport.dto.AdminUserPage;
 import ro.usv.sport.dto.BookingDetail;
@@ -149,5 +150,20 @@ public class AdminController implements AdminApi {
     @Override
     public ResponseEntity<AdminUserDetail> reactivateUser(Long id) {
         return ResponseEntity.ok(adminUserService.reactivate(id));
+    }
+
+    @Override
+    public ResponseEntity<List<AdminUser>> listAdmins() {
+        return ResponseEntity.ok(adminUserService.listAdmins());
+    }
+
+    @Override
+    public ResponseEntity<AdminUserDetail> promoteUserToAdmin(Long id) {
+        return ResponseEntity.ok(adminUserService.promote(id));
+    }
+
+    @Override
+    public ResponseEntity<AdminUserDetail> demoteAdmin(Long id) {
+        return ResponseEntity.ok(adminUserService.demote(id));
     }
 }

@@ -24,6 +24,7 @@ import { FacilitiesPage } from "./pages/admin/FacilitiesPage";
 import { UsersPage } from "./pages/admin/UsersPage";
 import { UserDetailPage } from "./pages/admin/UserDetailPage";
 import { CreateUserPage } from "./pages/admin/CreateUserPage";
+import { AdminsPage } from "./pages/admin/AdminsPage";
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -106,6 +107,7 @@ const AppShell: React.FC = () => {
             <Route path="users" element={<UsersPage />} />
             <Route path="users/new" element={<CreateUserPage />} />
             <Route path="users/:id" element={<UserDetailPage />} />
+            <Route path="admins" element={<AdminsPage />} />
           </Route>
 
           {/* Înregistrare (+ aliasuri compatibile) */}

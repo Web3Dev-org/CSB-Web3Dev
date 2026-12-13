@@ -353,6 +353,51 @@ public class AdminUserService {
         return getDetail(id);
     }
 
+    // ==================== KAN-95 — management admini ====================
+
+    @Transactional(readOnly = true)
+    public List<AdminUser> listAdmins() {
+        return jdbcTemplate.query(
+                "SELECT u.id, u.email, u.full_name, u.phone, u.role, u.status_code, " +
+                        "us.label AS status_label, u.status_verified, u.status_verified_at, u.status_verified_by, " +
+                        "u.is_active, u.created_at, u.last_login_at, " +
+                        "(SELECT COUNT(*) FROM bookings b WHERE b.user_id = u.id) AS bookings_count " +
+                        "FROM users u JOIN user_statuses us ON us.code = u.status_code " +
+                        "WHERE u.role = 'admin' ORDER BY u.created_at ASC, u.id ASC",
+                (rs, rowNum) -> mapAdminUser(rs));
+    }
+
+    @Transactional
+    public AdminUserDetail promote(Long id) {
+        AdminUser target = findUser(id);
+        if (target.getRole() != AdminUser.RoleEnum.ADMIN) {
+            jdbcTemplate.update("UPDATE users SET role = 'admin' WHERE id = ?", id);
+            auditService.log("user.promote", "user", id,
+                    "{\"email\":\"" + escape(target.getEmail()) + "\"}");
+        }
+        return getDetail(id);
+    }
+
+    @Transactional
+    public AdminUserDetail demote(Long id) {
+        guardNotSelf(id, "retrograda");
+        AdminUser target = findUser(id);
+        if (target.getRole() != AdminUser.RoleEnum.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Contul nu este admin.");
+        }
+        Integer otherActiveAdmins = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = TRUE AND id <> ?",
+                Integer.class, id);
+        if (otherActiveAdmins == null || otherActiveAdmins == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Trebuie să rămână cel puțin un admin activ — ultimul admin nu poate fi retrogradat.");
+        }
+        jdbcTemplate.update("UPDATE users SET role = 'user' WHERE id = ?", id);
+        auditService.log("user.demote", "user", id,
+                "{\"email\":\"" + escape(target.getEmail()) + "\"}");
+        return getDetail(id);
+    }
+
     /** Un admin nu își poate modifica propriul cont prin endpoint-urile admin (anti-lockout). */
     private void guardNotSelf(Long targetId, String verb) {
         Long adminId = currentUser.requireUserId();
