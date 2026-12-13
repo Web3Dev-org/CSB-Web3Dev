@@ -218,7 +218,10 @@ public class AuthService {
         String newPasswordHash = passwordEncoder.encode(request.getNewPassword());
         Timestamp usedAtTs = Timestamp.valueOf(nowLocal);
 
-        jdbcTemplate.update("UPDATE users SET password_hash = ? WHERE id = ?", newPasswordHash, userId);
+        // KAN-89: invalidează toate token-urile JWT emise înainte de schimbarea parolei
+        jdbcTemplate.update(
+                "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
+                newPasswordHash, usedAtTs, userId);
         jdbcTemplate.update("UPDATE password_reset_tokens SET used_at = ? WHERE id = ?", usedAtTs, tokenId);
     }
 

@@ -43,6 +43,12 @@ public class User {
     @Builder.Default
     private Boolean statusVerified = false; // <-- Boolean cu B mare
 
+    @Column(name = "status_verified_at")
+    private LocalDateTime statusVerifiedAt;
+
+    @Column(name = "status_verified_by")
+    private Long statusVerifiedBy;
+
     @Column(name = "notify_in_app", nullable = false, columnDefinition = "TINYINT(1)")
     @Builder.Default
     private Boolean notifyInApp = true; // <-- Boolean cu B mare
@@ -65,6 +71,9 @@ public class User {
 
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
+
+    @Column(name = "password_changed_at")
+    private LocalDateTime passwordChangedAt;
 
     public enum Role {
         user, admin

@@ -101,6 +101,8 @@ jobs:
           DB_USER=ci_user
           DB_PASSWORD=ci_pass
           JWT_SECRET=ci-test-secret-key-minimum-32-chars-long
+          APP_ADMIN_EMAIL=admin@usv.ro
+          APP_ADMIN_PASSWORD=ci-admin-seed-password-2026
           EOF
 
       - name: Build and start production stack

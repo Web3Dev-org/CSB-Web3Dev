@@ -45,11 +45,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                        "SELECT role, is_active FROM users WHERE email = ?",
+                        "SELECT role, is_active, password_changed_at FROM users WHERE email = ?",
                         email
                 );
 
-                if (!rows.isEmpty() && Boolean.TRUE.equals(rows.getFirst().get("is_active"))) {
+                // KAN-89: token-urile emise înainte de schimbarea parolei sunt respinse
+                // (iat < password_changed_at)
+                if (!rows.isEmpty() && isIssuedAfterPasswordChange(claims, rows.getFirst().get("password_changed_at"))
+                        && Boolean.TRUE.equals(rows.getFirst().get("is_active"))) {
                     String role = rows.getFirst().get("role").toString().toUpperCase();
                     var authority = new SimpleGrantedAuthority("ROLE_" + role);
 
@@ -68,5 +71,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * Acceptă token-ul doar dacă a fost emis după ultima schimbare a parolei
+     * ({@code users.password_changed_at}); dacă coloana e NULL, orice token valid e acceptat.
+     */
+    private static boolean isIssuedAfterPasswordChange(Claims claims, Object passwordChangedAt) {
+        if (passwordChangedAt == null) {
+            return true;
+        }
+        java.time.LocalDateTime changedAt = switch (passwordChangedAt) {
+            case java.time.LocalDateTime ldt -> ldt;
+            case java.sql.Timestamp ts -> ts.toLocalDateTime();
+            case Object obj -> java.time.LocalDateTime.parse(obj.toString().replace(" ", "T"));
+        };
+        java.time.Instant issuedAt = claims.getIssuedAt() != null ? claims.getIssuedAt().toInstant() : null;
+        if (issuedAt == null) {
+            return false;
+        }
+        // Comparație la nivel de secundă (iat din JWT are rezoluție de secundă)
+        return !issuedAt.isBefore(changedAt.atZone(java.time.ZoneId.of("Europe/Bucharest")).toInstant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
     }
 }

@@ -1,7 +1,10 @@
 package com.usv.app;
 
+import com.usv.app.config.ProdFailFastGuard;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
 
 import java.util.TimeZone;
 
@@ -17,7 +20,12 @@ public class AppApplication {
 
 	public static void main(String[] args) {
 		TimeZone.setDefault(TimeZone.getTimeZone(APP_TIME_ZONE));
-		SpringApplication.run(AppApplication.class, args);
+		SpringApplication app = new SpringApplication(AppApplication.class);
+		// KAN-89: guard-ul fail-fast trebuie să ruleze și când aplicația pornește din
+		// jar (unde fișierul META-INF/spring/*.imports nu e vizibil classloader-ului app).
+		app.addInitializers((ApplicationContextInitializer<ConfigurableApplicationContext>) context ->
+				ProdFailFastGuard.applyTo(context.getEnvironment()));
+		app.run(args);
 	}
 
 }

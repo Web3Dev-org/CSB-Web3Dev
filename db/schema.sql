@@ -39,13 +39,17 @@ CREATE TABLE users (
     role              ENUM('user','admin') NOT NULL DEFAULT 'user',
     status_code       VARCHAR(20)  NOT NULL DEFAULT 'student',
     status_verified   BOOLEAN NOT NULL DEFAULT FALSE,
+    status_verified_at  DATETIME NULL,
+    status_verified_by  BIGINT UNSIGNED NULL,
     notify_in_app     BOOLEAN NOT NULL DEFAULT TRUE,
     notify_email      BOOLEAN NOT NULL DEFAULT TRUE,
     reminder_minutes  INT NOT NULL DEFAULT 60,
     is_active         BOOLEAN NOT NULL DEFAULT TRUE,
     created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_login_at     DATETIME NULL,
+    password_changed_at DATETIME NULL,
     CONSTRAINT fk_users_status FOREIGN KEY (status_code) REFERENCES user_statuses(code),
+    CONSTRAINT fk_users_verified_by FOREIGN KEY (status_verified_by) REFERENCES users(id),
     CONSTRAINT chk_reminder CHECK (reminder_minutes IN (30, 60, 120, 1440))
 ) ENGINE=InnoDB;
 
