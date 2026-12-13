@@ -23,3 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 src/api/schema.d.ts
+
+cypress/videos/
+cypress/screenshots/
