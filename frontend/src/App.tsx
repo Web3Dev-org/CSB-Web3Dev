@@ -14,7 +14,12 @@ import { BookingWizardPage } from "./pages/BookingWizardPage";
 import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { PaymentLinkPage } from "./pages/PaymentLinkPage";
-import { AdminDashboard } from "./pages/AdminDashboard";
+import {
+  AdminIndexRedirect,
+  AdminLayout,
+} from "./pages/admin/AdminLayout";
+import { RequestsPage } from "./pages/admin/RequestsPage";
+import { BlocksPage } from "./pages/admin/BlocksPage";
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -86,10 +91,14 @@ const AppShell: React.FC = () => {
             path="/admin"
             element={
               <AdminRoute>
-                <AdminDashboard />
+                <AdminLayout />
               </AdminRoute>
             }
-          />
+          >
+            <Route index element={<AdminIndexRedirect />} />
+            <Route path="requests" element={<RequestsPage />} />
+            <Route path="blocks" element={<BlocksPage />} />
+          </Route>
 
           {/* Înregistrare (+ aliasuri compatibile) */}
           <Route

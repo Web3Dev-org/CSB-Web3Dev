@@ -1230,6 +1230,31 @@ paths:
         default:
           $ref: '#/components/responses/UnexpectedError'
 
+  /admin/facility-blocks/{id}:
+    delete:
+      tags:
+        - Admin
+      operationId: deleteFacilityBlock
+      summary: Anulează o blocare administrativă
+      description: Șterge blocarea administrativă; sloturile orare se eliberează automat prin view-ul `v_occupied_slots`.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '204':
+          description: Blocare anulată
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
 components:
 
   securitySchemes:

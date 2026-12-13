@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { apiClient, unwrap } from "../api";
-import type { components } from "../api/schema";
+import { apiClient, unwrap } from "../../api";
+import type { components } from "../../api/schema";
 
 // Tipuri extrase direct din schema OpenAPI generată
 type AdminBookingRequest = components["schemas"]["AdminBookingRequest"];
@@ -34,7 +34,7 @@ function formatBookingSlot(isoDate: string): string {
   return `${capitalizedWeekday} ${timeStr}`;
 }
 
-export const AdminDashboard: React.FC = () => {
+export const RequestsPage: React.FC = () => {
   const [bookings, setBookings] = useState<AdminBookingRequest[]>([]);
   const [equipment, setEquipment] = useState<Equipment[]>([]);
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -193,12 +193,10 @@ export const AdminDashboard: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#0d1522] text-slate-100 font-sans">
-      {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-6 py-7 space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight text-white">
-          Panou control · urmărire cereri (Administrator)
-        </h1>
+    <div className="space-y-6">
+      <h2 className="text-xl font-bold tracking-tight text-white">
+        Cereri de rezervare
+      </h2>
 
         {error && (
           <div className="rounded-xl border border-rose-700/60 bg-rose-950/50 px-4 py-3 text-sm text-rose-300">
@@ -379,9 +377,8 @@ export const AdminDashboard: React.FC = () => {
             </p>
           )}
         </section>
-      </main>
     </div>
   );
 };
 
-export default AdminDashboard;
+export default RequestsPage;

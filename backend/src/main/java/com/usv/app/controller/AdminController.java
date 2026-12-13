@@ -1,6 +1,7 @@
 package com.usv.app.controller;
 
 import com.usv.app.service.BookingService;
+import com.usv.app.service.FacilityBlockService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -22,6 +23,7 @@ import java.util.List;
 public class AdminController implements AdminApi {
 
     private final BookingService bookingService;
+    private final FacilityBlockService facilityBlockService;
 
     @Override
     public ResponseEntity<List<AdminBookingRequest>> listAdminBookings(BookingStatus status) {
@@ -43,13 +45,17 @@ public class AdminController implements AdminApi {
 
     @Override
     public ResponseEntity<FacilityBlock> createFacilityBlock(@Valid FacilityBlockRequest facilityBlockRequest) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'createFacilityBlock'");
+        return ResponseEntity.status(201).body(facilityBlockService.create(facilityBlockRequest));
     }
 
     @Override
     public ResponseEntity<List<FacilityBlock>> listFacilityBlocks(@Min(1) @Valid Long facilityId) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'listFacilityBlocks'");
+        return ResponseEntity.ok(facilityBlockService.list(facilityId));
+    }
+
+    @Override
+    public ResponseEntity<Void> deleteFacilityBlock(Long id) {
+        facilityBlockService.delete(id);
+        return ResponseEntity.noContent().build();
     }
 }
