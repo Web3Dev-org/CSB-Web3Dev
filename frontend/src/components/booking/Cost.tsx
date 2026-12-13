@@ -25,7 +25,11 @@ export const Cost: React.FC<CostProps> = ({
   onNext,
   onBack,
 }) => {
-  const subtotal = +(options.baseAmount + options.equipmentAmount).toFixed(2);
+  // ciornele vechi nu au heatingAmount
+  const heatingAmount = options.heatingAmount ?? 0;
+  const subtotal = +(
+    options.baseAmount + heatingAmount + options.equipmentAmount
+  ).toFixed(2);
   const discountPercent = user.discountPercent;
   const discountAmount = +((subtotal * discountPercent) / 100).toFixed(2);
   const totalAmount = +(subtotal - discountAmount).toFixed(2);
@@ -37,15 +41,18 @@ export const Cost: React.FC<CostProps> = ({
           Rezumat și calcul tarifar
         </h2>
         <p className="text-xs text-slate-400 mt-1">
-          {options.facilityName} · {options.displayLabel} · tarif{" "}
-          {options.type === "ora" ? "pe oră" : "pe joc"}
+          {options.facilityName}
+          {options.activityName ? ` – ${options.activityName}` : ""}
+          {options.unitName ? ` – ${options.unitName}` : ""} ·{" "}
+          {options.displayLabel}
         </p>
       </div>
 
       <div className="bg-slate-950 border border-slate-800 rounded-lg p-5 space-y-3.5">
         <div className="flex justify-between items-center text-sm text-slate-300">
           <span>
-            {options.facilityName} ({options.hoursCount} × {options.unitPrice}{" "}
+            {options.activityName ?? options.facilityName} ({options.hoursCount} ×{" "}
+            {options.unitPrice}{" "}
             {currency})
           </span>
           <span className="font-semibold text-white">
@@ -53,13 +60,27 @@ export const Cost: React.FC<CostProps> = ({
           </span>
         </div>
 
+        {options.heating && (
+          <div className="flex justify-between items-center text-sm text-slate-300">
+            <span>Încălzire ({options.hoursCount} h)</span>
+            <span className="font-semibold text-white">
+              {heatingAmount.toFixed(2)} {currency}
+            </span>
+          </div>
+        )}
+
         {options.equipment.map((item) => (
           <div
             key={item.equipmentId}
             className="flex justify-between items-center text-sm text-slate-300"
           >
             <span>
-              Echipament: {item.name} ({item.quantity}×)
+              {item.name}
+              {item.priceUnit === "ora"
+                ? ` (${options.hoursCount} h)`
+                : item.priceUnit === "rezervare"
+                  ? ""
+                  : ` (${item.quantity} buc)`}
             </span>
             <span className="font-semibold text-white">
               {(item.unitPrice * item.quantity).toFixed(2)} {currency}
@@ -67,14 +88,16 @@ export const Cost: React.FC<CostProps> = ({
           </div>
         ))}
 
-        <div className="flex justify-between items-center text-sm text-slate-300">
-          <span>
-            Reducere {user.statusLabel} ({discountPercent}%)
-          </span>
-          <span className="font-semibold text-emerald-400">
-            -{discountAmount.toFixed(2)} {currency}
-          </span>
-        </div>
+        {discountPercent > 0 && (
+          <div className="flex justify-between items-center text-sm text-slate-300">
+            <span>
+              Reducere {user.statusLabel} ({discountPercent}%)
+            </span>
+            <span className="font-semibold text-emerald-400">
+              -{discountAmount.toFixed(2)} {currency}
+            </span>
+          </div>
+        )}
 
         <div className="pt-3 border-t border-slate-800 flex justify-between items-center text-base font-bold text-white">
           <span>Total de plată</span>

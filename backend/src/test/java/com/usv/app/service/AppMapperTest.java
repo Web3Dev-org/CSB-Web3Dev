@@ -100,6 +100,30 @@ class AppMapperTest {
     }
 
     @Test
+    void mapsEquipmentFacilityIdWhenRestrictedToOneFacility() {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", 7L);
+        row.put("name", "Două palete");
+        row.put("price", new BigDecimal("2.00"));
+        row.put("stock", null);
+        row.put("facility_id", 10L);
+
+        assertThat(AppMapper.toEquipment(row).getFacilityId()).isEqualTo(10L);
+    }
+
+    @Test
+    void mapsNullFacilityIdAsAvailableEverywhere() {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", 1L);
+        row.put("name", "Mingi");
+        row.put("price", new BigDecimal("10.00"));
+        row.put("stock", null);
+        row.put("facility_id", null);
+
+        assertThat(AppMapper.toEquipment(row).getFacilityId()).isNull();
+    }
+
+    @Test
     void mapsNullStockAsUnlimited() {
         Map<String, Object> row = new HashMap<>();
         row.put("id", 1L);
@@ -123,5 +147,37 @@ class AppMapperTest {
         assertThat(terms.getBody()).isEqualTo("1. Rezervarea este personală.");
         assertThat(terms.getPublishedAt())
                 .isEqualTo(OffsetDateTime.of(2026, 9, 15, 9, 0, 0, 0, ZoneOffset.ofHours(3)));
+    }
+
+    @Test
+    void mapsEquipmentActivityAndPriceUnit() {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", 8L);
+        row.put("name", "Arbitru");
+        row.put("price", new BigDecimal("50.00"));
+        row.put("stock", null);
+        row.put("facility_id", 1L);
+        row.put("activity_id", 4L);
+        row.put("price_unit", "ora");
+
+        Equipment equipment = AppMapper.toEquipment(row);
+
+        assertThat(equipment.getActivityId()).isEqualTo(4L);
+        assertThat(equipment.getPriceUnit()).isEqualTo(Equipment.PriceUnitEnum.ORA);
+    }
+
+    @Test
+    void mapsMissingActivityAsAllActivitiesAndMissingUnitAsPerBooking() {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", 9L);
+        row.put("name", "Vestiar cu dulap");
+        row.put("price", new BigDecimal("2.00"));
+        row.put("stock", null);
+        row.put("facility_id", 1L);
+
+        Equipment equipment = AppMapper.toEquipment(row);
+
+        assertThat(equipment.getActivityId()).isNull();
+        assertThat(equipment.getPriceUnit()).isEqualTo(Equipment.PriceUnitEnum.REZERVARE);
     }
 }

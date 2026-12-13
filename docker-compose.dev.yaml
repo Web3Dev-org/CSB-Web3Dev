@@ -14,6 +14,7 @@ services:
     volumes:
       - mysql_data_dev:/var/lib/mysql
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/migration_facilitati_reale_usv.sql:/docker-entrypoint-initdb.d/02-facilitati-reale.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD}"]
       interval: 10s

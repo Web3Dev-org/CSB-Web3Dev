@@ -12,6 +12,8 @@
 --      --default-character-set=utf8mb4 "$MYSQL_DATABASE"' < db/fix_seed_encoding.sql
 --
 --  Nu e necesar pe o bază nouă: schema.sql setează acum SET NAMES utf8mb4.
+--  După acest script rulează din nou db/migration_facilitati_reale_usv.sql:
+--  migrarea recreează v_admin_requests cu activitățile și rezervările gratuite.
 -- =====================================================================
 
 SET NAMES utf8mb4;

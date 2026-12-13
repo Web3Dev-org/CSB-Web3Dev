@@ -84,10 +84,13 @@ export const Terms: React.FC<TermsProps> = ({
         draftId,
         {
           facilityId: options.facilityId,
+          activityId: options.activityId ?? undefined,
+          unitId: options.unitId ?? undefined,
           type: options.type,
           startAt: options.startAt,
           hoursCount: options.hoursCount,
           termsVersionId: terms.id,
+          heating: options.heating ?? false,
           equipment: options.equipmentRequest,
         },
       );

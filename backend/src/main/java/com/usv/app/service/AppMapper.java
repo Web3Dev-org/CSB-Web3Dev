@@ -55,11 +55,20 @@ final class AppMapper {
 
     static Equipment toEquipment(Map<String, Object> row) {
         Object stock = row.get("stock");
+        Object facilityId = row.get("facility_id");
+        Object activityId = row.get("activity_id");
+        Object priceUnit = row.get("price_unit");
         return new Equipment()
                 .id(FacilityMapper.toLong(row.get("id")))
                 .name(row.get("name").toString())
                 .price(toBigDecimal(row.get("price")))
-                .stock(stock == null ? null : FacilityMapper.toInt(stock));
+                .stock(stock == null ? null : FacilityMapper.toInt(stock))
+                // null = echipamentul se poate închiria la orice facilitate
+                .facilityId(facilityId == null ? null : FacilityMapper.toLong(facilityId))
+                // null = la toate activitățile facilității
+                .activityId(activityId == null ? null : FacilityMapper.toLong(activityId))
+                .priceUnit(Equipment.PriceUnitEnum.fromValue(
+                        priceUnit == null ? EquipmentPricing.PER_BOOKING : priceUnit.toString()));
     }
 
     static Terms toTerms(Map<String, Object> row) {

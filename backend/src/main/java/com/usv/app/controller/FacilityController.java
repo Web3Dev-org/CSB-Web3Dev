@@ -23,7 +23,7 @@ public class FacilityController implements FacilitiesApi {
     }
 
     @Override
-    public ResponseEntity<List<SlotAvailability>> getFacilityAvailability(Long id, LocalDate date) {
-        return ResponseEntity.ok(facilityService.getAvailability(id, date));
+    public ResponseEntity<List<SlotAvailability>> getFacilityAvailability(Long id, LocalDate date, Long unitId) {
+        return ResponseEntity.ok(facilityService.getAvailability(id, date, unitId));
     }
 }

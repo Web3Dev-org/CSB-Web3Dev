@@ -44,7 +44,7 @@ public class AppService {
     @Transactional(readOnly = true)
     public List<Equipment> listActiveEquipment() {
         return jdbcTemplate.queryForList(
-                        "SELECT id, name, price, stock FROM equipment WHERE is_active = TRUE ORDER BY id ASC"
+                        "SELECT id, name, price, stock, facility_id, activity_id, price_unit FROM equipment WHERE is_active = TRUE ORDER BY id ASC"
                 ).stream()
                 .map(AppMapper::toEquipment)
                 .toList();
