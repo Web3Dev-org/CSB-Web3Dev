@@ -58,7 +58,7 @@ final class AppMapper {
         Object facilityId = row.get("facility_id");
         Object activityId = row.get("activity_id");
         Object priceUnit = row.get("price_unit");
-        return new Equipment()
+        Equipment equipment = new Equipment()
                 .id(FacilityMapper.toLong(row.get("id")))
                 .name(row.get("name").toString())
                 .price(toBigDecimal(row.get("price")))
@@ -69,6 +69,10 @@ final class AppMapper {
                 .activityId(activityId == null ? null : FacilityMapper.toLong(activityId))
                 .priceUnit(Equipment.PriceUnitEnum.fromValue(
                         priceUnit == null ? EquipmentPricing.PER_BOOKING : priceUnit.toString()));
+        if (row.get("is_active") != null) {
+            equipment.setIsActive(Boolean.TRUE.equals(row.get("is_active")));
+        }
+        return equipment;
     }
 
     static Terms toTerms(Map<String, Object> row) {

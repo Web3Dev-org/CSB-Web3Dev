@@ -1902,6 +1902,212 @@ paths:
         default:
           $ref: '#/components/responses/UnexpectedError'
 
+  /admin/settings:
+    patch:
+      tags:
+        - Admin
+      operationId: updateAppSettings
+      summary: Modifică setările globale (whitelist de chei)
+      description: Actualizează doar cheile furnizate dintre `cancellation_hours`, `arrival_minutes`, `booking_horizon_days`, `currency` (validări — întregi ≥ 0, currency exact 3 litere). `GET /app/settings` rămâne public. Fiecare modificare este înregistrată în audit_log.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppSettingsPatch'
+      responses:
+        '200':
+          description: Setările actualizate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/terms:
+    get:
+      tags:
+        - Admin
+      operationId: listTermsVersions
+      summary: Istoric versiuni termeni și condiții
+      responses:
+        '200':
+          description: Toate versiunile, cele mai noi primele
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TermsVersion'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    post:
+      tags:
+        - Admin
+      operationId: publishTermsVersion
+      summary: Publică o versiune nouă a termenilor și condițiilor
+      description: Inserează o versiune nouă cu `is_current = true` și o dezactivează pe cea veche (un singur rând curent). Rezervările noi cer noua versiune; cele existente păstrează versiunea acceptată.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTermsRequest'
+      responses:
+        '201':
+          description: Versiune publicată
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TermsVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/equipment:
+    get:
+      tags:
+        - Admin
+      operationId: listAdminEquipment
+      summary: Lista echipamentelor (inclusiv inactive) pentru admin
+      parameters:
+        - name: includeInactive
+          in: query
+          required: false
+          description: Dacă este `true`, include și echipamentele dezactivate
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Lista echipamentelor
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Equipment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    post:
+      tags:
+        - Admin
+      operationId: createEquipment
+      summary: Adaugă echipament nou
+      description: Creează un echipament (`name` unic, `price >= 0`, `stock` null = nelimitat).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentRequest'
+      responses:
+        '201':
+          description: Echipament creat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/equipment/{id}:
+    patch:
+      tags:
+        - Admin
+      operationId: updateEquipment
+      summary: Modifică un echipament
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentPatch'
+      responses:
+        '200':
+          description: Echipament actualizat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    delete:
+      tags:
+        - Admin
+      operationId: deleteEquipment
+      summary: Dezactivează un echipament (ștergere logică)
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '204':
+          description: Echipament dezactivat
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
   /admin/admins:
     get:
       tags:
@@ -2921,6 +3127,11 @@ components:
             Cum se aplică prețul: `rezervare` = o singură dată pe rezervare (cantitate 1),
             `bucata` = pe bucată (cantitatea aleasă), `ora` = pe oră (preț × numărul de ore, cantitate 1)
           example: bucata
+        isActive:
+          type: boolean
+          nullable: true
+          description: Dacă echipamentul este activ (vizibil public) — prezent în listările admin
+          example: true
 
     Terms:
       type: object
@@ -2946,6 +3157,110 @@ components:
           format: date-time
           description: Data și ora publicării versiunii (ISO 8601)
           example: '2026-09-15T09:00:00+03:00'
+
+    AppSettingsPatch:
+      type: object
+      description: Setările globale de modificat (doar cheile prezente sunt actualizate; whitelist — `cancellation_hours`, `arrival_minutes`, `booking_horizon_days`, `currency`)
+      properties:
+        cancellationHours:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Numărul minim de ore înainte de start pentru anulare gratuită
+          example: 12
+        arrivalMinutes:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Cu câte minute înainte se permite accesul cu legitimația USV
+          example: 10
+        bookingHorizonDays:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Numărul maxim de zile în avans pentru rezervare
+          example: 7
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+          pattern: '^[A-Z]{3}$'
+          description: Moneda implicită a platformei (cod ISO 4217, 3 litere mari)
+          example: RON
+
+    TermsVersion:
+      allOf:
+        - $ref: '#/components/schemas/Terms'
+        - type: object
+          required:
+            - isCurrent
+          properties:
+            isCurrent:
+              type: boolean
+              description: Dacă versiunea este cea curentă (cerută la rezervările noi)
+              example: true
+
+    CreateTermsRequest:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          description: Textul integral al noii versiuni a termenilor și condițiilor
+          example: '1. Rezervarea este personală...'
+
+    EquipmentRequest:
+      type: object
+      required:
+        - name
+        - price
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Denumirea unică a echipamentului
+          example: Mingi
+        price:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Prețul unitar de închiriere, în RON
+          example: 10.00
+        stock:
+          type: integer
+          format: int32
+          minimum: 0
+          nullable: true
+          description: Stocul disponibil (`null` = nelimitat)
+          example: null
+
+    EquipmentPatch:
+      type: object
+      description: Câmpurile de modificat ale unui echipament (doar cele prezente sunt actualizate)
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Denumirea unică a echipamentului
+        price:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Prețul unitar de închiriere, în RON
+        stock:
+          type: integer
+          format: int32
+          minimum: 0
+          nullable: true
+          description: Stocul nou (`null` = păstrează valoarea curentă; la creare `null` = nelimitat)
+        isActive:
+          type: boolean
+          description: Activează/dezactivează echipamentul
+          example: true
 
     # ==================== BOOKINGS ====================
 

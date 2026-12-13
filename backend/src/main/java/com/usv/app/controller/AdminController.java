@@ -2,6 +2,7 @@ package com.usv.app.controller;
 
 import com.usv.app.service.AdminCalendarService;
 import com.usv.app.service.AdminFacilityService;
+import com.usv.app.service.AdminSettingsService;
 import com.usv.app.service.AdminStatsService;
 import com.usv.app.service.AdminUserService;
 import com.usv.app.service.BookingService;
@@ -19,6 +20,13 @@ import ro.usv.sport.dto.AdminCalendarDay;
 import ro.usv.sport.dto.AdminCreatedUser;
 import ro.usv.sport.dto.AdminStats;
 import ro.usv.sport.dto.AdminUser;
+import ro.usv.sport.dto.AppSettings;
+import ro.usv.sport.dto.AppSettingsPatch;
+import ro.usv.sport.dto.CreateTermsRequest;
+import ro.usv.sport.dto.Equipment;
+import ro.usv.sport.dto.EquipmentPatch;
+import ro.usv.sport.dto.EquipmentRequest;
+import ro.usv.sport.dto.TermsVersion;
 import ro.usv.sport.dto.AdminUserDetail;
 import ro.usv.sport.dto.AdminUserPage;
 import ro.usv.sport.dto.BookingDetail;
@@ -48,6 +56,7 @@ public class AdminController implements AdminApi {
     private final AdminUserService adminUserService;
     private final AdminStatsService adminStatsService;
     private final AdminCalendarService adminCalendarService;
+    private final AdminSettingsService adminSettingsService;
 
     @Override
     public ResponseEntity<List<AdminBookingRequest>> listAdminBookings(BookingStatus status) {
@@ -194,5 +203,41 @@ public class AdminController implements AdminApi {
     public ResponseEntity<BookingDetail> cancelAdminBooking(Long id, CancelBookingRequest cancelBookingRequest) {
         String reason = cancelBookingRequest != null ? cancelBookingRequest.getReason() : null;
         return ResponseEntity.ok(bookingService.cancelBookingByAdmin(id, reason));
+    }
+
+    @Override
+    public ResponseEntity<AppSettings> updateAppSettings(@Valid AppSettingsPatch appSettingsPatch) {
+        return ResponseEntity.ok(adminSettingsService.updateSettings(appSettingsPatch));
+    }
+
+    @Override
+    public ResponseEntity<List<TermsVersion>> listTermsVersions() {
+        return ResponseEntity.ok(adminSettingsService.listTermsVersions());
+    }
+
+    @Override
+    public ResponseEntity<TermsVersion> publishTermsVersion(@Valid CreateTermsRequest createTermsRequest) {
+        return ResponseEntity.status(201).body(adminSettingsService.publishTerms(createTermsRequest));
+    }
+
+    @Override
+    public ResponseEntity<List<Equipment>> listAdminEquipment(Boolean includeInactive) {
+        return ResponseEntity.ok(adminSettingsService.listEquipment(!Boolean.FALSE.equals(includeInactive)));
+    }
+
+    @Override
+    public ResponseEntity<Equipment> createEquipment(@Valid EquipmentRequest equipmentRequest) {
+        return ResponseEntity.status(201).body(adminSettingsService.createEquipment(equipmentRequest));
+    }
+
+    @Override
+    public ResponseEntity<Equipment> updateEquipment(Long id, @Valid EquipmentPatch equipmentPatch) {
+        return ResponseEntity.ok(adminSettingsService.updateEquipment(id, equipmentPatch));
+    }
+
+    @Override
+    public ResponseEntity<Void> deleteEquipment(Long id) {
+        adminSettingsService.deactivateEquipment(id);
+        return ResponseEntity.noContent().build();
     }
 }
