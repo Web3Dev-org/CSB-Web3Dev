@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck, Menu, X } from "lucide-react";
 import {
   apiClient,
   clearAccessToken,
@@ -20,6 +20,7 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [dropdownOpen, setDropdownOpen] = useState<boolean>(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
@@ -90,6 +91,7 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
   };
 
   const handleLogoutClick = (): void => {
+    setMobileMenuOpen(false);
     clearAccessToken();
     onLogout?.();
     navigate("/login");
@@ -100,69 +102,74 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
       ? "text-sky-400 font-medium transition-colors"
       : "text-slate-300 hover:text-sky-400 transition-colors";
 
+  // În meniul de mobil linkurile sunt rânduri întregi, ușor de apăsat cu degetul.
+  const mobileLinkClass = (state: { isActive: boolean }): string =>
+    `block px-2 py-2.5 rounded-md ${navLinkClass(state)}`;
+
+  const navLinks = user
+    ? [
+        { to: "/facilitati", label: "Facilități" },
+        { to: "/rezervarile-mele", label: "Rezervările mele" },
+        { to: "/cont", label: "Cont" },
+        ...(user.role === "admin" ? [{ to: "/admin", label: "Admin" }] : []),
+      ]
+    : [];
+
   return (
-    <header className="bg-slate-900 text-white border-b border-slate-800 px-6 py-4 flex items-center justify-between">
-      <Link
-        to="/"
-        className="flex items-center gap-2 text-xl font-bold text-sky-400"
-      >
-        <span>⚽</span>
-        <span>Rezervări Sport USV</span>
-      </Link>
+    <header className="bg-slate-900 text-white border-b border-slate-800 px-4 md:px-6 py-4">
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          to="/"
+          className="flex items-center gap-2 text-lg md:text-xl font-bold text-sky-400 min-w-0"
+        >
+          <span>⚽</span>
+          <span className="truncate">Rezervări Sport USV</span>
+        </Link>
 
-      {user ? (
-        <nav className="flex items-center gap-6">
-          <NavLink to="/facilitati" className={navLinkClass}>
-            Facilități
-          </NavLink>
+        {user ? (
+          <div className="flex items-center gap-4 md:gap-6">
+            {/* Linkurile apar în bară doar de la lățimea md în sus */}
+            <nav className="hidden md:flex items-center gap-6">
+              {navLinks.map((link) => (
+                <NavLink key={link.to} to={link.to} className={navLinkClass}>
+                  {link.label}
+                </NavLink>
+              ))}
+            </nav>
 
-          <NavLink to="/rezervarile-mele" className={navLinkClass}>
-            Rezervările mele
-          </NavLink>
-
-          <NavLink to="/cont" className={navLinkClass}>
-            Cont
-          </NavLink>
-
-          {user.role === "admin" && (
-            <NavLink to="/admin" className={navLinkClass}>
-              Admin
-            </NavLink>
-          )}
-
-          {/* Popover Notificări */}
-          <div className="relative" ref={dropdownRef}>
-            <button
-              type="button"
-              aria-label="Notificări"
-              onClick={() => {
-                const next = !dropdownOpen;
-                setDropdownOpen(next);
-                if (next) void fetchNotifications();
-              }}
-              className="relative flex items-center p-1 text-slate-300 hover:text-white transition-colors cursor-pointer"
-            >
-              <Bell className="w-5 h-5" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-amber-500 text-[11px] text-slate-950 font-bold rounded-full min-w-4 h-4 px-1 flex items-center justify-center">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
-
-            {dropdownOpen && (
-              <div className="absolute right-0 mt-3 w-80 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl z-50 overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-                  <span className="text-sm font-semibold text-white">
-                    Notificări ({unreadCount} necitite)
+            {/* Popover Notificări */}
+            <div className="relative" ref={dropdownRef}>
+              <button
+                type="button"
+                aria-label="Notificări"
+                onClick={() => {
+                  const next = !dropdownOpen;
+                  setDropdownOpen(next);
+                  if (next) void fetchNotifications();
+                }}
+                className="relative flex items-center p-1 text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-amber-500 text-[11px] text-slate-950 font-bold rounded-full min-w-4 h-4 px-1 flex items-center justify-center">
+                    {unreadCount}
                   </span>
-                </div>
+                )}
+              </button>
 
-                <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/70">
-                  {visibleNotifications.length === 0 ? (
-                    <p className="p-4 text-xs text-slate-400 text-center">
-                      Nu ai notificări momentan.
-                    </p>
+              {dropdownOpen && (
+                <div className="fixed inset-x-4 top-16 md:absolute md:inset-x-auto md:right-0 md:top-auto md:mt-3 md:w-80 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl z-50 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+                    <span className="text-sm font-semibold text-white">
+                      Notificări ({unreadCount} necitite)
+                    </span>
+                  </div>
+
+                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/70">
+                    {visibleNotifications.length === 0 ? (
+                      <p className="p-4 text-xs text-slate-400 text-center">
+                        Nu ai notificări momentan.
+                      </p>
                   ) : (
                     visibleNotifications.map((notif) => (
                       <div
@@ -209,26 +216,67 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
           <button
             type="button"
             onClick={handleLogoutClick}
-            className="bg-slate-800 hover:bg-slate-700 text-sm px-3 py-1.5 rounded-md border border-slate-700 transition-colors cursor-pointer"
+            className="hidden md:block bg-slate-800 hover:bg-slate-700 text-sm px-3 py-1.5 rounded-md border border-slate-700 transition-colors cursor-pointer"
+          >
+            Deconectare
+          </button>
+
+          {/* Butonul ☰ apare doar pe ecrane mici */}
+          <button
+            type="button"
+            aria-label={mobileMenuOpen ? "Închide meniul" : "Deschide meniul"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="meniu-mobil"
+            onClick={() => {
+              setMobileMenuOpen((open) => !open);
+              setDropdownOpen(false);
+            }}
+            className="md:hidden p-1 text-slate-300 hover:text-white transition-colors cursor-pointer"
+          >
+            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          </button>
+        </div>
+        ) : (
+          <div className="flex items-center gap-1 sm:gap-3 shrink-0">
+            <Link
+              to="/login"
+              className="text-sm text-slate-300 hover:text-white px-2 sm:px-3 py-1.5 transition-colors"
+            >
+              Autentificare
+            </Link>
+            <Link
+              to="/signup"
+              className="bg-sky-500 hover:bg-sky-600 text-white text-sm font-medium px-3 sm:px-4 py-1.5 rounded-md transition-colors"
+            >
+              Înregistrare
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {user && mobileMenuOpen && (
+        <nav
+          id="meniu-mobil"
+          className="md:hidden mt-3 pt-3 border-t border-slate-800 flex flex-col gap-1"
+        >
+          {navLinks.map((link) => (
+            <NavLink
+              key={link.to}
+              to={link.to}
+              className={mobileLinkClass}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              {link.label}
+            </NavLink>
+          ))}
+          <button
+            type="button"
+            onClick={handleLogoutClick}
+            className="mt-2 w-full bg-slate-800 hover:bg-slate-700 text-sm px-3 py-2 rounded-md border border-slate-700 transition-colors cursor-pointer"
           >
             Deconectare
           </button>
         </nav>
-      ) : (
-        <div className="flex items-center gap-3">
-          <Link
-            to="/login"
-            className="text-sm text-slate-300 hover:text-white px-3 py-1.5 transition-colors"
-          >
-            Autentificare
-          </Link>
-          <Link
-            to="/signup"
-            className="bg-sky-500 hover:bg-sky-600 text-white text-sm font-medium px-4 py-1.5 rounded-md transition-colors"
-          >
-            Înregistrare
-          </Link>
-        </div>
       )}
     </header>
   );
