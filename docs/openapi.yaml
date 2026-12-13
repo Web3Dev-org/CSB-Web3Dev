@@ -1152,6 +1152,196 @@ paths:
         default:
           $ref: '#/components/responses/UnexpectedError'
 
+  /admin/facilities:
+    get:
+      tags:
+        - Admin
+      operationId: listAdminFacilities
+      summary: Lista facilităților (inclusiv inactive) pentru admin
+      description: Returnează toate facilitățile sportive cu programul săptămânal; cu `includeInactive=false` doar cele active.
+      parameters:
+        - name: includeInactive
+          in: query
+          required: false
+          description: Dacă este `true`, include și facilitățile dezactivate (`isActive = false`)
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Lista facilităților
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Facility'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    post:
+      tags:
+        - Admin
+      operationId: createFacility
+      summary: Adaugă o facilitate sportivă nouă
+      description: Creează o facilitate (nume unic, `pricePerHour >= 0`, `gameMultiplier > 0`). Dacă nu se furnizează `hours`, se aplică programul implicit 08:00–21:00 în toate zilele.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacilityRequest'
+      responses:
+        '201':
+          description: Facilitate creată
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Facility'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/facilities/{id}:
+    get:
+      tags:
+        - Admin
+      operationId: getAdminFacility
+      summary: Detaliu facilitate (inclusiv inactivă)
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Facilitatea
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Facility'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    patch:
+      tags:
+        - Admin
+      operationId: updateFacility
+      summary: Modifică o facilitate existentă
+      description: Actualizează câmpurile furnizate ale facilității (nume unic, `pricePerHour >= 0`, `gameMultiplier > 0`). Listările clienților se actualizează automat (totul se citește live din DB).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacilityPatch'
+      responses:
+        '200':
+          description: Facilitate actualizată
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Facility'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    delete:
+      tags:
+        - Admin
+      operationId: deleteFacility
+      summary: Dezactivează o facilitate (ștergere logică)
+      description: Setează `isActive = false`. Refuză (409) dacă există rezervări active viitoare pe facilitate.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '204':
+          description: Facilitate dezactivată
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/facilities/{id}/hours:
+    put:
+      tags:
+        - Admin
+      operationId: replaceFacilityHours
+      summary: Înlocuiește programul săptămânal al facilității
+      description: Primește exact 7 intrări (câte una pentru fiecare zi `weekday` 1–7) cu `openHour`/`closeHour` și le înlocuiește integral pe cele existente (aceleași constrângeri CHECK ca în schemă).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 7
+              maxItems: 7
+              items:
+                $ref: '#/components/schemas/FacilityHours'
+      responses:
+        '200':
+          description: Facilitatea cu noul program
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Facility'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
   /admin/facility-blocks:
     get:
       tags:
@@ -1874,6 +2064,11 @@ components:
             fiecare cu tarifele ei; utilizatorul alege una la rezervare
           items:
             $ref: '#/components/schemas/FacilityActivity'
+        isActive:
+          type: boolean
+          nullable: true
+          description: Indică dacă facilitatea este activă (vizibilă public) — prezent în listările admin
+          example: true
         hours:
           type: array
           description: Programul săptămânal de funcționare al facilității
@@ -2026,6 +2221,72 @@ components:
             Suplimentul pe oră pentru încălzire, în RON (`null` = facilitatea nu are opțiunea
             de încălzire; 0 = încălzire inclusă gratuit pentru acest statut)
           example: 20.00
+
+    FacilityRequest:
+      type: object
+      required:
+        - name
+        - pricePerHour
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Denumirea unică a facilității
+          example: Sala de squash
+        description:
+          type: string
+          nullable: true
+          description: Descrierea facilității
+          example: Sală destinată jocului de squash.
+        pricePerHour:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Prețul de bază pe oră, în RON (`DECIMAL(10,2)`)
+          example: 35.00
+        gameMultiplier:
+          type: number
+          format: decimal
+          exclusiveMinimum: true
+          description: Multiplicatorul pentru rezervări de tip `joc` (implicit `1.50`)
+          example: 1.50
+        hours:
+          type: array
+          description: Programul săptămânal (opțional la creare; implicit 08:00–21:00 în toate zilele)
+          items:
+            $ref: '#/components/schemas/FacilityHours'
+
+    FacilityPatch:
+      type: object
+      description: Câmpurile de modificat ale unei facilități (doar cele prezente sunt actualizate)
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Denumirea unică a facilității
+          example: Sala Polivalentă 2
+        description:
+          type: string
+          nullable: true
+          description: Descrierea facilității
+        pricePerHour:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Prețul de bază pe oră, în RON
+          example: 45.00
+        gameMultiplier:
+          type: number
+          format: decimal
+          exclusiveMinimum: true
+          description: Multiplicatorul pentru rezervări de tip `joc`
+          example: 2.00
+        isActive:
+          type: boolean
+          description: Activează/dezactivează facilitatea (ștergere logică)
+          example: false
 
     SlotAvailability:
       type: object

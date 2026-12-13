@@ -10,6 +10,7 @@ interface AdminTab {
 const TABS: AdminTab[] = [
   { to: "/admin/requests", label: "Cereri" },
   { to: "/admin/blocks", label: "Blocări" },
+  { to: "/admin/facilities", label: "Facilități" },
 ];
 
 export const AdminLayout: React.FC = () => {

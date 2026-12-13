@@ -1,5 +1,6 @@
 package com.usv.app.controller;
 
+import com.usv.app.service.AdminFacilityService;
 import com.usv.app.service.BookingService;
 import com.usv.app.service.FacilityBlockService;
 
@@ -13,8 +14,12 @@ import ro.usv.sport.dto.AdminBookingRequest;
 import ro.usv.sport.dto.BookingDetail;
 import ro.usv.sport.dto.BookingStatus;
 import ro.usv.sport.dto.CancelBookingRequest;
+import ro.usv.sport.dto.Facility;
 import ro.usv.sport.dto.FacilityBlock;
 import ro.usv.sport.dto.FacilityBlockRequest;
+import ro.usv.sport.dto.FacilityHours;
+import ro.usv.sport.dto.FacilityPatch;
+import ro.usv.sport.dto.FacilityRequest;
 
 import java.util.List;
 
@@ -24,6 +29,7 @@ public class AdminController implements AdminApi {
 
     private final BookingService bookingService;
     private final FacilityBlockService facilityBlockService;
+    private final AdminFacilityService adminFacilityService;
 
     @Override
     public ResponseEntity<List<AdminBookingRequest>> listAdminBookings(BookingStatus status) {
@@ -57,5 +63,36 @@ public class AdminController implements AdminApi {
     public ResponseEntity<Void> deleteFacilityBlock(Long id) {
         facilityBlockService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<List<Facility>> listAdminFacilities(Boolean includeInactive) {
+        return ResponseEntity.ok(adminFacilityService.list(!Boolean.FALSE.equals(includeInactive)));
+    }
+
+    @Override
+    public ResponseEntity<Facility> createFacility(@Valid FacilityRequest facilityRequest) {
+        return ResponseEntity.status(201).body(adminFacilityService.create(facilityRequest));
+    }
+
+    @Override
+    public ResponseEntity<Facility> getAdminFacility(Long id) {
+        return ResponseEntity.ok(adminFacilityService.get(id));
+    }
+
+    @Override
+    public ResponseEntity<Facility> updateFacility(Long id, @Valid FacilityPatch facilityPatch) {
+        return ResponseEntity.ok(adminFacilityService.update(id, facilityPatch));
+    }
+
+    @Override
+    public ResponseEntity<Void> deleteFacility(Long id) {
+        adminFacilityService.deactivate(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<Facility> replaceFacilityHours(Long id, @Valid List<FacilityHours> facilityHours) {
+        return ResponseEntity.ok(adminFacilityService.replaceHours(id, facilityHours));
     }
 }

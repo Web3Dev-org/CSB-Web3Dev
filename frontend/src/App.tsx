@@ -9,7 +9,7 @@ import { Navbar } from "./components/Navbar";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignUpPage } from "./pages/SignUpPage";
-import { FacilitiesPage } from "./pages/FacilitiesPage";
+import { FacilitiesPage as PublicFacilitiesPage } from "./pages/FacilitiesPage";
 import { BookingWizardPage } from "./pages/BookingWizardPage";
 import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { ProfilePage } from "./pages/ProfilePage";
@@ -20,6 +20,7 @@ import {
 } from "./pages/admin/AdminLayout";
 import { RequestsPage } from "./pages/admin/RequestsPage";
 import { BlocksPage } from "./pages/admin/BlocksPage";
+import { FacilitiesPage } from "./pages/admin/FacilitiesPage";
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -98,6 +99,7 @@ const AppShell: React.FC = () => {
             <Route index element={<AdminIndexRedirect />} />
             <Route path="requests" element={<RequestsPage />} />
             <Route path="blocks" element={<BlocksPage />} />
+            <Route path="facilities" element={<FacilitiesPage />} />
           </Route>
 
           {/* Înregistrare (+ aliasuri compatibile) */}
@@ -122,7 +124,7 @@ const AppShell: React.FC = () => {
             path="/facilitati"
             element={
               <ProtectedRoute>
-                <FacilitiesPage />
+                <PublicFacilitiesPage />
               </ProtectedRoute>
             }
           />
