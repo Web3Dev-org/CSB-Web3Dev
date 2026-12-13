@@ -1,6 +1,7 @@
 package com.usv.app.controller;
 
 import com.usv.app.service.AdminFacilityService;
+import com.usv.app.service.AdminUserService;
 import com.usv.app.service.BookingService;
 import com.usv.app.service.FacilityBlockService;
 
@@ -11,6 +12,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import ro.usv.sport.api.AdminApi;
 import ro.usv.sport.dto.AdminBookingRequest;
+import ro.usv.sport.dto.AdminUserDetail;
+import ro.usv.sport.dto.AdminUserPage;
 import ro.usv.sport.dto.BookingDetail;
 import ro.usv.sport.dto.BookingStatus;
 import ro.usv.sport.dto.CancelBookingRequest;
@@ -30,6 +33,7 @@ public class AdminController implements AdminApi {
     private final BookingService bookingService;
     private final FacilityBlockService facilityBlockService;
     private final AdminFacilityService adminFacilityService;
+    private final AdminUserService adminUserService;
 
     @Override
     public ResponseEntity<List<AdminBookingRequest>> listAdminBookings(BookingStatus status) {
@@ -94,5 +98,16 @@ public class AdminController implements AdminApi {
     @Override
     public ResponseEntity<Facility> replaceFacilityHours(Long id, @Valid List<FacilityHours> facilityHours) {
         return ResponseEntity.ok(adminFacilityService.replaceHours(id, facilityHours));
+    }
+
+    @Override
+    public ResponseEntity<AdminUserPage> listAdminUsers(String q, String status, Boolean verified,
+                                                        String role, Boolean active, Integer page, Integer size) {
+        return ResponseEntity.ok(adminUserService.list(q, status, verified, role, active, page, size));
+    }
+
+    @Override
+    public ResponseEntity<AdminUserDetail> getAdminUser(Long id) {
+        return ResponseEntity.ok(adminUserService.getDetail(id));
     }
 }

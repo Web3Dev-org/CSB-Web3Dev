@@ -1445,6 +1445,114 @@ paths:
         default:
           $ref: '#/components/responses/UnexpectedError'
 
+  /admin/users:
+    get:
+      tags:
+        - Admin
+      operationId: listAdminUsers
+      summary: Lista utilizatorilor cu căutare, filtre și paginare
+      description: Căutare după email/nume (case-insensitive), filtre după statut, verificare și rol, cu paginare. `suggestedStatus` este doar o sugestie vizuală calculată din domeniul emailului — NU o verificare automată.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Căutare text în email și nume (LIKE, case-insensitive)
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          required: false
+          description: Filtru după codul de statut (`student` / `cadru` / `extern`)
+          schema:
+            type: string
+            enum:
+              - student
+              - cadru
+              - extern
+        - name: verified
+          in: query
+          required: false
+          description: Filtru după verificarea statutului (`true` = verificați, `false` = neverificați)
+          schema:
+            type: boolean
+        - name: role
+          in: query
+          required: false
+          description: Filtru după rol
+          schema:
+            type: string
+            enum:
+              - user
+              - admin
+        - name: active
+          in: query
+          required: false
+          description: Filtru după starea contului (`true` = activi, `false` = inactivi)
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          required: false
+          description: Indexul paginii (începe de la `0`)
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Dimensiunea paginii
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Pagina de utilizatori
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}:
+    get:
+      tags:
+        - Admin
+      operationId: getAdminUser
+      summary: Detaliu utilizator + istoric rezervări
+      description: Returnează datele contului împreună cu ultimele rezervări ale utilizatorului (context pentru verificare/aprobare).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Detaliul utilizatorului
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
 components:
 
   securitySchemes:
@@ -3058,6 +3166,149 @@ components:
               nullable: true
               description: Identificatorul administratorului care a creat blocarea (`null` dacă nu este asociat)
               example: 1
+
+    AdminUser:
+      type: object
+      required:
+        - id
+        - email
+        - fullName
+        - role
+        - statusCode
+        - statusLabel
+        - statusVerified
+        - isActive
+        - bookingsCount
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Identificatorul utilizatorului
+          example: 42
+        email:
+          type: string
+          format: email
+          description: Adresa de e-mail (identitatea JWT)
+          example: ion.popescu@student.usv.ro
+        fullName:
+          type: string
+          description: Numele complet
+          example: Ion Popescu
+        phone:
+          type: string
+          nullable: true
+          description: Numărul de telefon
+          example: '+40740123456'
+        role:
+          type: string
+          enum:
+            - user
+            - admin
+          description: Rolul curent al contului
+          example: user
+        statusCode:
+          type: string
+          description: Codul statutului (`student` / `cadru` / `extern`)
+          example: student
+        statusLabel:
+          type: string
+          description: Denumirea statutului
+          example: Student
+        statusVerified:
+          type: boolean
+          description: Dacă statutul a fost verificat de un administrator (doar atunci se aplică reducerea)
+          example: false
+        statusVerifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Momentul verificării statutului
+          example: null
+        statusVerifiedBy:
+          type: integer
+          format: int64
+          nullable: true
+          description: ID-ul adminului care a verificat statutul
+          example: null
+        isActive:
+          type: boolean
+          description: Dacă contul este activ
+          example: true
+        bookingsCount:
+          type: integer
+          format: int64
+          description: Numărul total de rezervări ale utilizatorului
+          example: 3
+        suggestedStatus:
+          type: string
+          nullable: true
+          description: Sugestie vizuală calculată din domeniul emailului (ex. `@student.usv.ro` → `student`) — NU este o verificare automată
+          enum:
+            - student
+            - cadru
+            - extern
+          example: student
+        createdAt:
+          type: string
+          format: date-time
+          description: Data creării contului
+          example: '2026-10-01T10:15:00+03:00'
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Data ultimei autentificări
+          example: null
+
+    AdminUserPage:
+      type: object
+      required:
+        - content
+        - page
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUser'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+          example: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          example: 20
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 57
+        totalPages:
+          type: integer
+          format: int32
+          minimum: 0
+          example: 3
+
+    AdminUserDetail:
+      allOf:
+        - $ref: '#/components/schemas/AdminUser'
+        - type: object
+          required:
+            - bookings
+          properties:
+            bookings:
+              type: array
+              description: Ultimele rezervări ale utilizatorului (cele mai recente primele)
+              items:
+                $ref: '#/components/schemas/BookingSummary'
 
     # ==================== ERRORS (RFC 7807) ====================
 
