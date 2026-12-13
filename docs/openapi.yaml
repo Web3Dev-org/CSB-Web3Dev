@@ -1446,6 +1446,38 @@ paths:
           $ref: '#/components/responses/UnexpectedError'
 
   /admin/users:
+    post:
+      tags:
+        - Admin
+      operationId: createAdminUser
+      summary: Adaugă un cont nou (student) din panoul admin
+      description: Creează un cont cu rol implicit `user`. Dacă nu si furnizează parolă, se generează una temporară returnată o singură dată în răspuns (`temporaryPassword`). Email unic (409 dacă există). `statusVerified` implicit `false`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Cont creat (cu parola temporară dacă nu s-a furnizat)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCreatedUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
     get:
       tags:
         - Admin
@@ -1538,6 +1570,184 @@ paths:
       responses:
         '200':
           description: Detaliul utilizatorului
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    patch:
+      tags:
+        - Admin
+      operationId: updateAdminUser
+      summary: Editează un cont (fără email — identitatea JWT)
+      description: Actualizează numele, telefonul, statutul, verificarea și starea activă. Emailul nu se poate schimba (se creează cont nou + dezactivare vechi). Un admin nu își poate modifica propriul cont prin acest endpoint (403).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAdminUserRequest'
+      responses:
+        '200':
+          description: Cont actualizat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/verify:
+    post:
+      tags:
+        - Admin
+      operationId: verifyUserStatus
+      summary: Verifică statutul unui cont (devine eligibil de reduceri)
+      description: Confirmă că un cont aparține unui student/cadru real — setează `statusVerified = true`, `statusCode` și `status_verified_at`/`status_verified_by`. De la acest moment utilizatorul primește reducerea corespunzătoare la rezervări noi.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyStatusRequest'
+      responses:
+        '200':
+          description: Cont verificat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/unverify:
+    post:
+      tags:
+        - Admin
+      operationId: unverifyUserStatus
+      summary: Anulează verificarea statutului
+      description: Inversează verificarea — reducerea dispare la următoarea rezervare nouă (rezervările existente păstrează reducerea aplicată la creare).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Verificare anulată
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/reset-password:
+    post:
+      tags:
+        - Admin
+      operationId: resetUserPassword
+      summary: Resetează parola unui utilizator (parolă uitată, rezolvat de admin)
+      description: Setează o parolă temporară returnată o singură dată în răspuns și invalidează toate token-urile JWT existente (`password_changed_at = now()`).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Parolă resetată (temporară, afișată o singură dată)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/deactivate:
+    post:
+      tags:
+        - Admin
+      operationId: deactivateUser
+      summary: Dezactivează un cont
+      description: Setează `isActive = false` — login refuzat și token-urile existente respinse imediat (filterul verifică `is_active` din DB). Nu se permite dezactivarea unui admin (409) și nici a propriului cont (403).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Cont dezactivat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/reactivate:
+    post:
+      tags:
+        - Admin
+      operationId: reactivateUser
+      summary: Reactivează un cont
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Cont reactivat
           content:
             application/json:
               schema:
@@ -3309,6 +3519,120 @@ components:
               description: Ultimele rezervări ale utilizatorului (cele mai recente primele)
               items:
                 $ref: '#/components/schemas/BookingSummary'
+
+    CreateUserRequest:
+      type: object
+      required:
+        - email
+        - fullName
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          description: Adresă de e-mail unică (identitatea contului)
+          example: maria.pop@student.usv.ro
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 150
+          description: Numele complet
+          example: Maria Pop
+        phone:
+          type: string
+          maxLength: 30
+          nullable: true
+          description: Număr de telefon (opțional)
+          example: '+40740123456'
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 100
+          nullable: true
+          description: Parola contului; dacă lipsește, se generează una temporară returnată o singură dată
+          example: null
+        statusCode:
+          type: string
+          description: Statut implicit (implicit `student`)
+          enum:
+            - student
+            - cadru
+            - extern
+          example: student
+        statusVerified:
+          type: boolean
+          description: Dacă este `true`, contul este marcat direct verificat (implicit `false`)
+          example: false
+
+    UpdateAdminUserRequest:
+      type: object
+      description: Câmpurile de modificat ale unui cont (emailul NU se poate schimba)
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 150
+          description: Numele complet
+          example: Maria Popescu
+        phone:
+          type: string
+          maxLength: 30
+          nullable: true
+          description: Numărul de telefon (`null` pentru ștergere)
+        statusCode:
+          type: string
+          enum:
+            - student
+            - cadru
+            - extern
+          description: Codul de statut
+          example: cadru
+        statusVerified:
+          type: boolean
+          description: Verificarea statutului
+          example: true
+        isActive:
+          type: boolean
+          description: Starea activă a contului
+          example: true
+
+    VerifyStatusRequest:
+      type: object
+      required:
+        - statusCode
+      properties:
+        statusCode:
+          type: string
+          description: Statutul confirmat de admin
+          enum:
+            - student
+            - cadru
+            - extern
+          example: student
+
+    AdminCreatedUser:
+      allOf:
+        - $ref: '#/components/schemas/AdminUser'
+        - type: object
+          required:
+            - temporaryPassword
+          properties:
+            temporaryPassword:
+              type: string
+              nullable: true
+              description: Parola temporară generată (prezentă doar dacă nu s-a furnizat parolă la creare); se afișează o singură dată
+              example: null
+
+    PasswordResetResult:
+      type: object
+      required:
+        - temporaryPassword
+      properties:
+        temporaryPassword:
+          type: string
+          description: Noua parolă temporară (afișată o singură dată); invalidează token-urile JWT vechi
+          example: 'xK9#mQ2$vL8pR4tW'
 
     # ==================== ERRORS (RFC 7807) ====================
 

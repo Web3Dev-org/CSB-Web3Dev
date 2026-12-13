@@ -12,9 +12,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import ro.usv.sport.api.AdminApi;
 import ro.usv.sport.dto.AdminBookingRequest;
+import ro.usv.sport.dto.AdminCreatedUser;
 import ro.usv.sport.dto.AdminUserDetail;
 import ro.usv.sport.dto.AdminUserPage;
 import ro.usv.sport.dto.BookingDetail;
+import ro.usv.sport.dto.CreateUserRequest;
+import ro.usv.sport.dto.PasswordResetResult;
+import ro.usv.sport.dto.UpdateAdminUserRequest;
+import ro.usv.sport.dto.VerifyStatusRequest;
 import ro.usv.sport.dto.BookingStatus;
 import ro.usv.sport.dto.CancelBookingRequest;
 import ro.usv.sport.dto.Facility;
@@ -109,5 +114,40 @@ public class AdminController implements AdminApi {
     @Override
     public ResponseEntity<AdminUserDetail> getAdminUser(Long id) {
         return ResponseEntity.ok(adminUserService.getDetail(id));
+    }
+
+    @Override
+    public ResponseEntity<AdminCreatedUser> createAdminUser(@Valid CreateUserRequest createUserRequest) {
+        return ResponseEntity.status(201).body(adminUserService.createUser(createUserRequest));
+    }
+
+    @Override
+    public ResponseEntity<AdminUserDetail> updateAdminUser(Long id, @Valid UpdateAdminUserRequest updateAdminUserRequest) {
+        return ResponseEntity.ok(adminUserService.updateUser(id, updateAdminUserRequest));
+    }
+
+    @Override
+    public ResponseEntity<AdminUserDetail> verifyUserStatus(Long id, @Valid VerifyStatusRequest verifyStatusRequest) {
+        return ResponseEntity.ok(adminUserService.verifyStatus(id, verifyStatusRequest));
+    }
+
+    @Override
+    public ResponseEntity<AdminUserDetail> unverifyUserStatus(Long id) {
+        return ResponseEntity.ok(adminUserService.unverifyStatus(id));
+    }
+
+    @Override
+    public ResponseEntity<PasswordResetResult> resetUserPassword(Long id) {
+        return ResponseEntity.ok(adminUserService.resetPassword(id));
+    }
+
+    @Override
+    public ResponseEntity<AdminUserDetail> deactivateUser(Long id) {
+        return ResponseEntity.ok(adminUserService.deactivate(id));
+    }
+
+    @Override
+    public ResponseEntity<AdminUserDetail> reactivateUser(Long id) {
+        return ResponseEntity.ok(adminUserService.reactivate(id));
     }
 }

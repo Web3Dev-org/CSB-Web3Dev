@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { apiClient, unwrap } from "../../api";
 import type { components } from "../../api/schema";
 
@@ -177,6 +177,13 @@ export const UsersPage: React.FC = () => {
             <option value="active">Activi</option>
             <option value="inactive">Inactivi</option>
           </select>
+          <button
+            type="button"
+            onClick={() => navigate("/admin/users/new")}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#4a80bd] px-4 py-2 text-xs font-semibold text-[#79b4f5] transition hover:bg-[#64a3e8] hover:text-[#0c1624]"
+          >
+            <Plus className="w-4 h-4" /> Adaugă student
+          </button>
         </div>
       </section>
 

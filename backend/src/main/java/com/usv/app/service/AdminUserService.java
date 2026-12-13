@@ -3,17 +3,29 @@ package com.usv.app.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import ro.usv.sport.dto.AdminCreatedUser;
 import ro.usv.sport.dto.AdminUser;
 import ro.usv.sport.dto.AdminUserDetail;
 import ro.usv.sport.dto.AdminUserPage;
 import ro.usv.sport.dto.BookingSummary;
 import ro.usv.sport.dto.BookingStatus;
 import ro.usv.sport.dto.BookingType;
+import ro.usv.sport.dto.CreateUserRequest;
+import ro.usv.sport.dto.PasswordResetResult;
+import ro.usv.sport.dto.UpdateAdminUserRequest;
+import ro.usv.sport.dto.VerifyStatusRequest;
 
 import java.math.BigDecimal;
+import java.security.SecureRandom;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -21,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * KAN-93/KAN-94 — managementul utilizatorilor din panoul admin:
@@ -31,8 +44,14 @@ import java.util.Map;
 public class AdminUserService {
 
     private static final ZoneId BUCHAREST_ZONE = ZoneId.of("Europe/Bucharest");
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String TEMP_PASSWORD_CHARS =
+            "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#$%";
 
     private final JdbcTemplate jdbcTemplate;
+    private final PasswordEncoder passwordEncoder;
+    private final CurrentUser currentUser;
+    private final AuditService auditService;
 
     @Transactional(readOnly = true)
     public AdminUserPage list(String q, String status, Boolean verified, String role, Boolean active,
@@ -170,6 +189,220 @@ public class AdminUserService {
                 .suggestedStatus(suggestedStatusEnum(email))
                 .createdAt(toOffsetDateTime(rs.getTimestamp("created_at")))
                 .lastLoginAt(toOffsetDateTime(rs.getTimestamp("last_login_at")));
+    }
+
+    // ==================== KAN-94 — acțiuni pe conturi ====================
+
+    @Transactional
+    public AdminCreatedUser createUser(CreateUserRequest request) {
+        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        Integer existing = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE email = ?", Integer.class, email);
+        if (existing != null && existing > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Există deja un cont înregistrat cu această adresă de e-mail.");
+        }
+
+        String statusCode = request.getStatusCode() != null ? request.getStatusCode().getValue() : "student";
+        ensureStatusExists(statusCode);
+        boolean verified = Boolean.TRUE.equals(request.getStatusVerified());
+
+        String rawPassword = (request.getPassword() != null && !request.getPassword().isBlank())
+                ? request.getPassword()
+                : generateTempPassword();
+        String passwordHash = passwordEncoder.encode(rawPassword);
+
+        Long adminId = currentUser.requireUserId();
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now(BUCHAREST_ZONE));
+
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbcTemplate.update(con -> {
+            PreparedStatement ps = con.prepareStatement(
+                    "INSERT INTO users (email, password_hash, full_name, phone, role, status_code, " +
+                            "status_verified, status_verified_at, status_verified_by, is_active) " +
+                            "VALUES (?, ?, ?, ?, 'user', ?, ?, ?, ?, TRUE)",
+                    Statement.RETURN_GENERATED_KEYS);
+            ps.setString(1, email);
+            ps.setString(2, passwordHash);
+            ps.setString(3, request.getFullName().trim());
+            if (request.getPhone() != null && !request.getPhone().isBlank()) {
+                ps.setString(4, request.getPhone().trim());
+            } else {
+                ps.setNull(4, java.sql.Types.VARCHAR);
+            }
+            ps.setString(5, statusCode);
+            ps.setBoolean(6, verified);
+            if (verified) {
+                ps.setTimestamp(7, now);
+                ps.setLong(8, adminId);
+            } else {
+                ps.setNull(7, java.sql.Types.TIMESTAMP);
+                ps.setNull(8, java.sql.Types.BIGINT);
+            }
+            return ps;
+        }, keyHolder);
+        long userId = Objects.requireNonNull(keyHolder.getKey()).longValue();
+
+        auditService.log("user.create", "user", userId,
+                "{\"email\":\"" + escape(email) + "\",\"statusCode\":\"" + statusCode
+                        + "\",\"statusVerified\":" + verified + "}");
+
+        boolean tempGenerated = request.getPassword() == null || request.getPassword().isBlank();
+        return toCreatedUser(findUser(userId), tempGenerated ? rawPassword : null);
+    }
+
+    @Transactional
+    public AdminUserDetail updateUser(Long id, UpdateAdminUserRequest request) {
+        guardNotSelf(id, "modifica");
+        AdminUser existing = findUser(id);
+
+        String fullName = request.getFullName() != null ? request.getFullName().trim() : existing.getFullName();
+        if (fullName.length() < 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Numele complet trebuie să conțină cel puțin 2 caractere.");
+        }
+        String phone = request.getPhone() != null ? request.getPhone().trim() : existing.getPhone();
+        String statusCode = request.getStatusCode() != null ? request.getStatusCode().getValue() : existing.getStatusCode();
+        ensureStatusExists(statusCode);
+        boolean verified = request.getStatusVerified() != null ? request.getStatusVerified() : existing.getStatusVerified();
+        boolean active = request.getIsActive() != null ? request.getIsActive() : existing.getIsActive();
+
+        Long adminId = currentUser.requireUserId();
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now(BUCHAREST_ZONE));
+        if (verified && !existing.getStatusVerified()) {
+            jdbcTemplate.update(
+                    "UPDATE users SET full_name = ?, phone = ?, status_code = ?, status_verified = TRUE, " +
+                            "status_verified_at = ?, status_verified_by = ?, is_active = ? WHERE id = ?",
+                    fullName, phone, statusCode, now, adminId, active, id);
+        } else {
+            jdbcTemplate.update(
+                    "UPDATE users SET full_name = ?, phone = ?, status_code = ?, status_verified = ?, is_active = ? WHERE id = ?",
+                    fullName, phone, statusCode, verified, active, id);
+        }
+
+        auditService.log("user.update", "user", id,
+                "{\"fullName\":\"" + escape(fullName) + "\",\"statusCode\":\"" + statusCode
+                        + "\",\"statusVerified\":" + verified + ",\"isActive\":" + active + "}");
+        return getDetail(id);
+    }
+
+    @Transactional
+    public AdminUserDetail verifyStatus(Long id, VerifyStatusRequest request) {
+        guardNotSelf(id, "verifica");
+        findUser(id);
+        String statusCode = request.getStatusCode() != null ? request.getStatusCode().getValue() : null;
+        if (statusCode == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "statusCode este obligatoriu.");
+        }
+        ensureStatusExists(statusCode);
+
+        Long adminId = currentUser.requireUserId();
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now(BUCHAREST_ZONE));
+        jdbcTemplate.update(
+                "UPDATE users SET status_verified = TRUE, status_code = ?, status_verified_at = ?, status_verified_by = ? WHERE id = ?",
+                statusCode, now, adminId, id);
+
+        auditService.log("user.verify", "user", id, "{\"statusCode\":\"" + statusCode + "\"}");
+        return getDetail(id);
+    }
+
+    @Transactional
+    public AdminUserDetail unverifyStatus(Long id) {
+        guardNotSelf(id, "anula verificarea pentru");
+        findUser(id);
+        jdbcTemplate.update(
+                "UPDATE users SET status_verified = FALSE, status_verified_at = NULL, status_verified_by = NULL WHERE id = ?",
+                id);
+        auditService.log("user.unverify", "user", id, "{}");
+        return getDetail(id);
+    }
+
+    @Transactional
+    public PasswordResetResult resetPassword(Long id) {
+        guardNotSelf(id, "reseta parola pentru");
+        findUser(id);
+        String tempPassword = generateTempPassword();
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now(BUCHAREST_ZONE));
+        // KAN-89: password_changed_at invalidează token-urile JWT existente
+        jdbcTemplate.update(
+                "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
+                passwordEncoder.encode(tempPassword), now, id);
+        auditService.log("user.password.reset", "user", id, "{}");
+        return new PasswordResetResult().temporaryPassword(tempPassword);
+    }
+
+    @Transactional
+    public AdminUserDetail deactivate(Long id) {
+        guardNotSelf(id, "dezactiva");
+        AdminUser target = findUser(id);
+        if (target.getRole() == AdminUser.RoleEnum.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Nu se permite dezactivarea unui cont de admin.");
+        }
+        jdbcTemplate.update("UPDATE users SET is_active = FALSE WHERE id = ?", id);
+        auditService.log("user.deactivate", "user", id, "{}");
+        return getDetail(id);
+    }
+
+    @Transactional
+    public AdminUserDetail reactivate(Long id) {
+        guardNotSelf(id, "reactiva");
+        findUser(id);
+        jdbcTemplate.update("UPDATE users SET is_active = TRUE WHERE id = ?", id);
+        auditService.log("user.reactivate", "user", id, "{}");
+        return getDetail(id);
+    }
+
+    /** Un admin nu își poate modifica propriul cont prin endpoint-urile admin (anti-lockout). */
+    private void guardNotSelf(Long targetId, String verb) {
+        Long adminId = currentUser.requireUserId();
+        if (Objects.equals(adminId, targetId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Nu vă puteți " + verb + " propriul cont prin panoul de admin.");
+        }
+    }
+
+    private void ensureStatusExists(String statusCode) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM user_statuses WHERE code = ?", Integer.class, statusCode);
+        if (count == null || count == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Statut necunoscut: " + statusCode);
+        }
+    }
+
+    private static String generateTempPassword() {
+        StringBuilder sb = new StringBuilder(16);
+        for (int i = 0; i < 16; i++) {
+            sb.append(TEMP_PASSWORD_CHARS.charAt(SECURE_RANDOM.nextInt(TEMP_PASSWORD_CHARS.length())));
+        }
+        return sb.toString();
+    }
+
+    private AdminCreatedUser toCreatedUser(AdminUser user, String temporaryPassword) {
+        return new AdminCreatedUser()
+                .id(user.getId())
+                .email(user.getEmail())
+                .fullName(user.getFullName())
+                .phone(user.getPhone())
+                .role(AdminCreatedUser.RoleEnum.fromValue(user.getRole().getValue()))
+                .statusCode(user.getStatusCode())
+                .statusLabel(user.getStatusLabel())
+                .statusVerified(user.getStatusVerified())
+                .statusVerifiedAt(user.getStatusVerifiedAt())
+                .statusVerifiedBy(user.getStatusVerifiedBy())
+                .isActive(user.getIsActive())
+                .bookingsCount(user.getBookingsCount())
+                .suggestedStatus(user.getSuggestedStatus() != null
+                        ? AdminCreatedUser.SuggestedStatusEnum.fromValue(user.getSuggestedStatus().getValue())
+                        : null)
+                .createdAt(user.getCreatedAt())
+                .lastLoginAt(user.getLastLoginAt())
+                .temporaryPassword(temporaryPassword);
+    }
+
+    private static String escape(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     /**
