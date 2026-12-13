@@ -67,6 +67,7 @@ CREATE TABLE facilities (
     description      TEXT,
     price_per_hour   DECIMAL(10,2) NOT NULL,
     game_multiplier  DECIMAL(4,2)  NOT NULL DEFAULT 1.50,   -- „pe joc" = 1.5 × tariful orar
+    season           ENUM('iarna','vara') NULL,             -- iarna = 1 nov–31 mar, vara = 1 apr–31 oct, NULL = tot anul
     is_active        BOOLEAN NOT NULL DEFAULT TRUE,
     created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_fac_price CHECK (price_per_hour >= 0),
@@ -91,7 +92,7 @@ CREATE TABLE facility_hours (
     weekday      TINYINT NOT NULL,                          -- 1 = luni ... 7 = duminică
     open_hour    TINYINT NOT NULL,
     close_hour   TINYINT NOT NULL,
-    PRIMARY KEY (facility_id, weekday),
+    PRIMARY KEY (facility_id, weekday, open_hour),             -- mai multe intervale pe zi (ex. bazinul)
     CONSTRAINT fk_fh_facility FOREIGN KEY (facility_id) REFERENCES facilities(id) ON DELETE CASCADE,
     CONSTRAINT chk_fh_weekday CHECK (weekday BETWEEN 1 AND 7),
     CONSTRAINT chk_fh_open    CHECK (open_hour BETWEEN 0 AND 23),
@@ -99,15 +100,80 @@ CREATE TABLE facility_hours (
     CONSTRAINT chk_fh_order   CHECK (close_hour > open_hour)
 ) ENGINE=InnoDB;
 
+-- Unități rezervabile separat dintr-o facilitate (ex. culoarele bazinului):
+-- fiecare unitate are calendarul ei.
+CREATE TABLE facility_units (
+    id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    facility_id  BIGINT UNSIGNED NOT NULL,
+    name         VARCHAR(50)     NOT NULL,
+    sort_order   INT             NOT NULL DEFAULT 0,
+    UNIQUE KEY ux_unit_name (facility_id, name),
+    CONSTRAINT fk_fu_facility FOREIGN KEY (facility_id) REFERENCES facilities(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Perioade în care facilitatea e închisă (ex. sesiuni de examene, vacanțe), zile întregi.
+CREATE TABLE facility_closures (
+    id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    facility_id  BIGINT UNSIGNED NOT NULL,
+    start_date   DATE NOT NULL,
+    end_date     DATE NOT NULL,
+    reason       VARCHAR(255) NULL,
+    UNIQUE KEY ux_closure_start (facility_id, start_date),
+    CONSTRAINT fk_fc_facility FOREIGN KEY (facility_id) REFERENCES facilities(id) ON DELETE CASCADE,
+    CONSTRAINT chk_fc_range   CHECK (end_date >= start_date)
+) ENGINE=InnoDB;
+
 -- ---------------------------------------------------------------------
--- 4. ECHIPAMENT EXTRA
+-- 4. ACTIVITĂȚI, TARIFE ȘI ECHIPAMENT EXTRA
 -- ---------------------------------------------------------------------
+
+-- Activitățile care se pot rezerva pe o facilitate (ex. Sala de sport: Tenis /
+-- Baschet, handbal, volei). Activitățile aceleiași facilități împart calendarul.
+-- start_hour / end_hour = fereastra orară permisă (NULL = programul facilității).
+CREATE TABLE facility_activities (
+    id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    facility_id  BIGINT UNSIGNED NOT NULL,
+    name         VARCHAR(100)    NOT NULL,
+    sort_order   INT             NOT NULL DEFAULT 0,
+    start_hour   TINYINT UNSIGNED NULL,
+    end_hour     TINYINT UNSIGNED NULL,
+    persons_per_unit TINYINT UNSIGNED NULL,                 -- bilet pe persoană (ex. agrement): persoane pe culoar liber
+    UNIQUE KEY ux_activity_name (facility_id, name),
+    CONSTRAINT fk_fa_facility FOREIGN KEY (facility_id) REFERENCES facilities(id) ON DELETE CASCADE,
+    CONSTRAINT chk_fa_hours   CHECK (start_hour IS NULL OR end_hour IS NULL
+                                     OR (start_hour < end_hour AND end_hour <= 24))
+) ENGINE=InnoDB;
+
+-- Tariful pe oră al fiecărei activități pentru fiecare statut de utilizator
+-- (student / cadru = angajat USV / extern). facilities.price_per_hour rămâne
+-- tariful de referință, folosit dacă lipsește un rând aici.
+CREATE TABLE activity_prices (
+    activity_id       BIGINT UNSIGNED NOT NULL,
+    status_code       VARCHAR(20)     NOT NULL,
+    price_per_hour    DECIMAL(10,2)   NOT NULL,
+    heating_per_hour  DECIMAL(10,2)   NULL,                 -- supliment încălzire / oră; NULL = fără încălzire
+    PRIMARY KEY (activity_id, status_code),
+    CONSTRAINT fk_ap_activity FOREIGN KEY (activity_id) REFERENCES facility_activities(id) ON DELETE CASCADE,
+    CONSTRAINT fk_ap_status   FOREIGN KEY (status_code) REFERENCES user_statuses(code),
+    CONSTRAINT chk_ap_price   CHECK (price_per_hour >= 0),
+    CONSTRAINT chk_ap_heating CHECK (heating_per_hour IS NULL OR heating_per_hour >= 0)
+) ENGINE=InnoDB;
+
+-- Echipamente extra: legate de o facilitate și, opțional, de o activitate
+-- (ex. rachetă doar la Tenis). price_unit: rezervare = o dată pe rezervare,
+-- bucata = pe bucată (cantitate aleasă), ora = pe oră (preț × ore rezervate).
 CREATE TABLE equipment (
-    id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    name       VARCHAR(100) NOT NULL UNIQUE,
-    price      DECIMAL(10,2) NOT NULL,
-    stock      INT NULL,                                    -- NULL = nelimitat
-    is_active  BOOLEAN NOT NULL DEFAULT TRUE,
+    id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    name         VARCHAR(100) NOT NULL,
+    price        DECIMAL(10,2) NOT NULL,
+    price_unit   ENUM('rezervare','bucata','ora') NOT NULL DEFAULT 'rezervare',
+    stock        INT NULL,                                  -- NULL = nelimitat
+    facility_id  BIGINT UNSIGNED NULL,                      -- NULL = disponibil la toate facilitățile
+    activity_id  BIGINT UNSIGNED NULL,                      -- NULL = la toate activitățile facilității
+    is_active    BOOLEAN NOT NULL DEFAULT TRUE,
+    UNIQUE KEY ux_equipment_activity_name (activity_id, name),
+    CONSTRAINT fk_eq_facility FOREIGN KEY (facility_id) REFERENCES facilities(id) ON DELETE CASCADE,
+    CONSTRAINT fk_eq_activity FOREIGN KEY (activity_id) REFERENCES facility_activities(id) ON DELETE CASCADE,
     CONSTRAINT chk_eq_price CHECK (price >= 0)
 ) ENGINE=InnoDB;
 
@@ -151,6 +217,10 @@ CREATE TABLE bookings (
     unit_price          DECIMAL(10,2) NOT NULL,
     base_amount         DECIMAL(10,2) NOT NULL,
     equipment_amount    DECIMAL(10,2) NOT NULL DEFAULT 0,
+    with_heating        BOOLEAN       NOT NULL DEFAULT FALSE,
+    heating_amount      DECIMAL(10,2) NOT NULL DEFAULT 0,  -- supliment încălzire × ore
+    activity_id         BIGINT UNSIGNED NULL,              -- activitatea aleasă (facility_activities)
+    unit_id             BIGINT UNSIGNED NULL,              -- unitatea aleasă (ex. culoarul), NULL = facilitatea întreagă
     discount_percent    DECIMAL(5,2)  NOT NULL DEFAULT 0,
     discount_amount     DECIMAL(10,2) NOT NULL DEFAULT 0,
     total_amount        DECIMAL(10,2) NOT NULL,
@@ -166,6 +236,8 @@ CREATE TABLE bookings (
     created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_b_user      FOREIGN KEY (user_id)          REFERENCES users(id),
+    CONSTRAINT fk_b_activity  FOREIGN KEY (activity_id)      REFERENCES facility_activities(id),
+    CONSTRAINT fk_b_unit      FOREIGN KEY (unit_id)          REFERENCES facility_units(id),
     CONSTRAINT fk_b_facility  FOREIGN KEY (facility_id)      REFERENCES facilities(id),
     CONSTRAINT fk_b_terms     FOREIGN KEY (terms_version_id) REFERENCES terms_versions(id),
     CONSTRAINT fk_b_approver  FOREIGN KEY (approved_by)      REFERENCES users(id),
@@ -184,13 +256,19 @@ CREATE TABLE booking_slots (
     id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     booking_id   BIGINT UNSIGNED NOT NULL,
     facility_id  BIGINT UNSIGNED NOT NULL,
+    unit_id      BIGINT UNSIGNED NULL,                      -- ex. culoarul; NULL = facilitatea întreagă
+    is_ticket    BOOLEAN NOT NULL DEFAULT FALSE,            -- bilet pe persoană (ex. agrement), fără culoar
     slot_start   DATETIME NOT NULL,
     is_active    BOOLEAN NOT NULL DEFAULT TRUE,
     active_slot  DATETIME GENERATED ALWAYS AS (IF(is_active, slot_start, NULL)) STORED,
+    -- NULL la bilete = nu intră în unicitate (mai multe persoane în aceeași oră)
+    unit_key     BIGINT UNSIGNED GENERATED ALWAYS AS (IF(is_ticket, NULL, IFNULL(unit_id, 0))) STORED,
     CONSTRAINT fk_bs_booking  FOREIGN KEY (booking_id)  REFERENCES bookings(id) ON DELETE CASCADE,
     CONSTRAINT fk_bs_facility FOREIGN KEY (facility_id) REFERENCES facilities(id),
+    CONSTRAINT fk_bs_unit     FOREIGN KEY (unit_id)     REFERENCES facility_units(id),
     CONSTRAINT chk_bs_hour    CHECK (MINUTE(slot_start) = 0 AND SECOND(slot_start) = 0),
-    UNIQUE KEY ux_slot_no_double_booking (facility_id, active_slot),
+    -- o singură rezervare activă pe oră pentru fiecare unitate (sau pentru facilitatea întreagă)
+    UNIQUE KEY ux_slot_no_double_booking (facility_id, unit_key, active_slot),
     INDEX ix_slots_calendar (facility_id, slot_start)
 ) ENGINE=InnoDB;
 
@@ -304,56 +382,61 @@ WITH RECURSIVE blk AS (
       FROM blk
      WHERE h + INTERVAL 1 HOUR < ends_at
 )
-SELECT facility_id, slot_start AS slot_start, 'rezervare' AS source
-  FROM booking_slots WHERE is_active
+-- unit_id NULL la blocări = se aplică tuturor unităților facilității
+-- biletele pe persoană (is_ticket) nu ocupă un culoar anume: capacitatea lor se calculează separat
+SELECT facility_id, unit_id, slot_start AS slot_start, 'rezervare' AS source
+  FROM booking_slots WHERE is_active AND NOT is_ticket
 UNION ALL
-SELECT facility_id, h, 'blocat' FROM blk;
+SELECT facility_id, NULL, h, 'blocat' FROM blk;
 
 -- „Rezervările mele": activ/istoric + dacă se mai poate anula
+-- facility_name include activitatea când facilitatea are mai multe (ex. „Sala de sport – Tenis”)
 CREATE VIEW v_my_bookings AS
-SELECT b.*, f.name AS facility_name,
+SELECT b.*,
+       CONCAT(CASE WHEN (SELECT COUNT(*) FROM facility_activities x WHERE x.facility_id = f.id) > 1
+                        AND a.name IS NOT NULL
+                   THEN CONCAT(f.name, ' – ', a.name) ELSE f.name END,
+              IFNULL(CONCAT(' – ', fu.name), '')) AS facility_name,
        (b.status IN ('in_asteptare','aprobata')) AS is_active_booking,
        (b.status IN ('in_asteptare','aprobata')
         AND TIMESTAMPDIFF(HOUR, NOW(), b.start_at) >=
             (SELECT CAST(setting_value AS UNSIGNED)
                FROM app_settings WHERE setting_key = 'cancellation_hours')) AS can_cancel
   FROM bookings b
-  JOIN facilities f ON f.id = b.facility_id;
+  JOIN facilities f ON f.id = b.facility_id
+  LEFT JOIN facility_activities a ON a.id = b.activity_id
+  LEFT JOIN facility_units fu ON fu.id = b.unit_id;
 
 -- Panou admin: cereri + Plătit / Neplătit
 CREATE VIEW v_admin_requests AS
-SELECT b.id AS booking_id, u.full_name AS client, f.name AS facility,
+SELECT b.id AS booking_id, u.full_name AS client,
+       CONCAT(CASE WHEN (SELECT COUNT(*) FROM facility_activities x WHERE x.facility_id = f.id) > 1
+                        AND a.name IS NOT NULL
+                   THEN CONCAT(f.name, ' – ', a.name) ELSE f.name END,
+              IFNULL(CONCAT(' – ', fu.name), '')) AS facility,
        b.start_at, b.hours_count, b.total_amount, b.status,
-       CASE WHEN EXISTS (SELECT 1 FROM payments p
+       -- rezervările gratuite (total 0) nu au nimic de plătit
+       CASE WHEN b.total_amount = 0
+              OR EXISTS (SELECT 1 FROM payments p
                           WHERE p.booking_id = b.id AND p.status = 'reusita')
             THEN 'Plătit' ELSE 'Neplătit' END AS payment_state
   FROM bookings b
   JOIN users u      ON u.id = b.user_id
-  JOIN facilities f ON f.id = b.facility_id;
+  JOIN facilities f ON f.id = b.facility_id
+  LEFT JOIN facility_activities a ON a.id = b.activity_id
+  LEFT JOIN facility_units fu ON fu.id = b.unit_id;
 
 -- =====================================================================
 --  DATE INIȚIALE
 -- =====================================================================
+-- Prețul diferă direct pe statut (facility_prices), deci fără reducere procentuală.
 INSERT INTO user_statuses (code, label, discount_percent) VALUES
-    ('student', 'Student',        50),
-    ('cadru',   'Cadru didactic', 25),
-    ('extern',  'Extern',          0);
+    ('student', 'Student',                0),
+    ('cadru',   'Angajat USV',            0),
+    ('extern',  'Persoană din afara USV', 0);
 
-INSERT INTO facilities (name, description, price_per_hour) VALUES
-    ('Sala Polivalentă', 'Ideală pentru antrenamente, meciuri și activități sportive cu echipă.', 40),
-    ('Teren de tenis',   'Teren de tenis exterior.',                                              30),
-    ('Sala de fitness',  'Spațiu pregătit pentru antrenament individual.',                        20),
-    ('Bază sportivă',    'Spațiu extins pentru antrenamente, jocuri și activități de grup.',      50);
-
--- Program implicit 08:00–21:00, toate zilele (4 facilități × 7 zile)
-INSERT INTO facility_hours (facility_id, weekday, open_hour, close_hour)
-SELECT f.id, d.n, 8, 21
-  FROM facilities f
-  CROSS JOIN (SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
-              UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7) AS d;
-
-INSERT INTO equipment (name, price) VALUES
-    ('Mingi', 10), ('Veste', 5), ('Plasă volei', 15);
+-- Facilitățile reale, tarifele, programul și echipamentele sunt introduse de
+-- db/migration_facilitati_reale_usv.sql (montat ca 02-facilitati-reale.sql în docker-compose).
 
 INSERT INTO app_settings (setting_key, setting_value, note) VALUES
     ('cancellation_hours',   '12',  'Anulare gratuită cu cel puțin N ore înainte'),

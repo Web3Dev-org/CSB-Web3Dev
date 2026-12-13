@@ -497,14 +497,11 @@ export const MyBookingsPage: React.FC = () => {
                                 Estimat:{" "}
                                 {(
                                   savedOptions.baseAmount +
+                                  (savedOptions.heatingAmount ?? 0) +
                                   savedOptions.equipmentAmount
                                 ).toFixed(2)}
                                 {" "}
                                 {currency}
-                                {" · "}
-                                {savedOptions.type === "ora"
-                                  ? "Pe oră"
-                                  : "Pe joc"}
                               </span>
                             </div>
                           ) : (
@@ -643,8 +640,7 @@ export const MyBookingsPage: React.FC = () => {
 
                       <div className="pt-1 flex flex-wrap items-center gap-2">
                         <span className="text-xs bg-slate-950 border border-slate-800 text-slate-300 px-2.5 py-0.5 rounded-md font-medium">
-                          {rez.totalAmount.toFixed(2)} {currency} ·{" "}
-                          {rez.type === "ora" ? "Pe oră" : "Pe joc"}
+                          {rez.totalAmount.toFixed(2)} {currency}
                         </span>
                       </div>
                     </div>

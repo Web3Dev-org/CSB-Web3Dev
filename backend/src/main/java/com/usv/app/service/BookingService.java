@@ -24,7 +24,6 @@ import ro.usv.sport.dto.NotificationType;
 import ro.usv.sport.dto.AdminBookingRequest;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -49,6 +48,7 @@ public class BookingService {
     private final JdbcTemplate jdbcTemplate;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final FacilityScheduleRepository scheduleRepository;
 
     private record EquipmentLine(Long equipmentId, String name, int quantity, BigDecimal unitPrice) {
     }
@@ -152,9 +152,10 @@ public class BookingService {
         }
         BigDecimal discountPercent = new BigDecimal(userRow.get("discount_percent").toString());
 
-        // 3. Verificare facilitate activă și program săptămânal
+        // 3. Verificare facilitate activă, activitate aleasă și program săptămânal.
         Map<String, Object> facilityRow = jdbcTemplate.queryForList(
-                "SELECT price_per_hour, game_multiplier, is_active FROM facilities WHERE id = ?",
+                "SELECT f.price_per_hour, f.is_active, f.season " +
+                        "FROM facilities f WHERE f.id = ?",
                 request.getFacilityId()).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Facilitatea nu a fost găsită."));
@@ -163,25 +164,70 @@ public class BookingService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Facilitatea selectată este inactivă.");
         }
 
+        // Rezervările se fac doar cu tariful pe oră (tariful „pe joc” a fost scos).
+        if (request.getType() != BookingType.ORA) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Rezervările se fac doar cu tariful pe oră.");
+        }
+
+        BookingActivities.Activity activity = resolveActivity(request.getFacilityId(), request.getActivityId());
+        try {
+            BookingActivities.validateHours(activity, startLocal.getHour(), request.getHoursCount());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+
+        // Unitatea aleasă (ex. culoarul bazinului); null la facilitățile rezervate întregi
+        // și la biletele pe persoană (ex. înot de agrement), care nu ocupă un culoar anume.
+        List<BookingUnits.Unit> units = scheduleRepository.units(request.getFacilityId());
+        BookingUnits.Unit unit;
+        if (activity.isTicket()) {
+            if (request.getUnitId() != null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Activitatea „" + activity.name() + "” nu se rezervă pe culoar; alegi doar ora.");
+            }
+            unit = null;
+        } else {
+            try {
+                unit = BookingUnits.resolve(units, request.getUnitId());
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+            }
+        }
+        Long unitId = unit == null ? null : unit.id();
+
+        //    Tariful pe oră depinde de activitate și de statutul utilizatorului (activity_prices).
+        //    Fără tarif pentru statut, activitatea nu e disponibilă (ex. bazinul doar pentru studenți).
+        Map<String, Object> priceRow = jdbcTemplate.queryForList(
+                "SELECT ap.price_per_hour, ap.heating_per_hour " +
+                        "FROM activity_prices ap JOIN users u ON u.status_code = ap.status_code " +
+                        "WHERE ap.activity_id = ? AND u.id = ?",
+                activity.id(), userId).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Activitatea selectată nu este disponibilă pentru statutul tău."));
+
+        // Sezon (terenul cu balon doar iarna, terenul descoperit doar vara) și perioade de închidere.
+        Object seasonObj = facilityRow.get("season");
+        String season = seasonObj == null ? null : seasonObj.toString();
+        if (!FacilitySeasons.isOpenOn(season, startLocal.toLocalDate())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, FacilitySeasons.outOfSeasonMessage(season));
+        }
+        FacilitySeasons.closureOn(scheduleRepository.closures(request.getFacilityId()), startLocal.toLocalDate())
+                .ifPresent(closure -> {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, FacilitySeasons.closedMessage(closure));
+                });
+
+        // Programul zilei poate avea mai multe intervale (ex. bazinul: 06–08 și 20–21);
+        // rezervarea trebuie să încapă într-unul singur.
         int weekday = startLocal.getDayOfWeek().getValue(); // 1 = Luni ... 7 = Duminică
-        Map<String, Object> hoursRow = jdbcTemplate.queryForList(
-                "SELECT open_hour, close_hour FROM facility_hours WHERE facility_id = ? AND weekday = ?",
-                request.getFacilityId(), weekday).stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Facilitatea este închisă în ziua selectată."));
-
-        int openHour = ((Number) hoursRow.get("open_hour")).intValue();
-        int closeHour = ((Number) hoursRow.get("close_hour")).intValue();
-        int startHour = startLocal.getHour();
-        int endHour = startHour + request.getHoursCount();
-
-        if (!startLocal.toLocalDate().equals(startLocal.plusHours(request.getHoursCount() - 1L).toLocalDate())
-                || startHour < openHour
-                || endHour > closeHour) {
+        List<OpeningHours.Interval> intervals = scheduleRepository.intervals(request.getFacilityId(), weekday);
+        if (intervals.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Facilitatea este închisă în ziua selectată.");
+        }
+        if (!OpeningHours.fits(intervals, startLocal.getHour(), request.getHoursCount())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Intervalul orar depășește programul facilității (" + openHour + ":00 - "
-                            + closeHour + ":00).");
+                    "Intervalul orar depășește programul facilității (" + OpeningHours.describe(intervals) + ").");
         }
 
         // 4. Verificare existență versiune termeni și condiții
@@ -198,15 +244,20 @@ public class BookingService {
         LocalDateTime endLocal = startLocal.plusHours(request.getHoursCount());
         Integer occupiedCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM v_occupied_slots " +
-                        "WHERE facility_id = ? AND slot_start >= ? AND slot_start < ?",
+                        "WHERE facility_id = ? AND slot_start >= ? AND slot_start < ? " +
+                        "AND (unit_id IS NULL OR unit_id = ?)",
                 Integer.class,
                 request.getFacilityId(),
                 Timestamp.valueOf(startLocal),
-                Timestamp.valueOf(endLocal));
+                Timestamp.valueOf(endLocal),
+                unitId);
         if (occupiedCount != null && occupiedCount > 0) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Unul sau mai multe dintre sloturile orare selectate sunt deja ocupate sau blocate.");
+        }
+        if (!units.isEmpty()) {
+            checkSharedCapacity(request.getFacilityId(), units.size(), activity, startLocal, request.getHoursCount());
         }
 
         // 6. Validare echipamente și calcul sume pe server
@@ -216,7 +267,7 @@ public class BookingService {
         if (request.getEquipment() != null) {
             for (BookingEquipmentRequest item : request.getEquipment()) {
                 Map<String, Object> eqRow = jdbcTemplate.queryForList(
-                        "SELECT id, name, price, stock, is_active FROM equipment WHERE id = ?",
+                        "SELECT id, name, price, stock, is_active, facility_id, activity_id, price_unit FROM equipment WHERE id = ?",
                         item.getEquipmentId()).stream().findFirst()
                         .orElseThrow(() -> new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
@@ -230,6 +281,15 @@ public class BookingService {
                                     + "' nu mai este disponibil.");
                 }
 
+                Object eqFacility = eqRow.get("facility_id");
+                if (eqFacility != null
+                        && ((Number) eqFacility).longValue() != request.getFacilityId()) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Echipamentul '" + eqRow.get("name")
+                                    + "' nu se poate închiria pentru facilitatea selectată.");
+                }
+
                 Object stockObj = eqRow.get("stock");
                 if (stockObj != null && ((Number) stockObj).intValue() < item.getQuantity()) {
                     throw new ResponseStatusException(
@@ -238,7 +298,19 @@ public class BookingService {
                                     + "'.");
                 }
 
-                BigDecimal eqPrice = new BigDecimal(eqRow.get("price").toString());
+                // Echipamentul trebuie să fie pentru activitatea aleasă; doar cele „pe bucată” au cantitate > 1.
+                Object eqActivity = eqRow.get("activity_id");
+                String priceUnit = eqRow.get("price_unit").toString();
+                try {
+                    EquipmentPricing.validate(eqRow.get("name").toString(), priceUnit, item.getQuantity(),
+                            eqActivity == null ? null : ((Number) eqActivity).longValue(), activity.id());
+                } catch (IllegalArgumentException e) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+                }
+
+                // Pentru echipamentele pe oră, prețul unitar include deja orele rezervate.
+                BigDecimal eqPrice = EquipmentPricing.effectiveUnitPrice(
+                        new BigDecimal(eqRow.get("price").toString()), priceUnit, request.getHoursCount());
                 equipmentAmount = equipmentAmount
                         .add(eqPrice.multiply(BigDecimal.valueOf(item.getQuantity())));
                 equipmentLines.add(new EquipmentLine(
@@ -249,51 +321,51 @@ public class BookingService {
             }
         }
 
-        BigDecimal pricePerHour = new BigDecimal(facilityRow.get("price_per_hour").toString());
-        BigDecimal gameMultiplier = new BigDecimal(facilityRow.get("game_multiplier").toString());
-        BigDecimal unitPrice = (request.getType() == BookingType.JOC)
-                ? pricePerHour.multiply(gameMultiplier).setScale(2, RoundingMode.HALF_UP)
-                : pricePerHour.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal pricePerHour = new BigDecimal(priceRow.get("price_per_hour").toString());
+        Object heatingObj = priceRow.get("heating_per_hour");
+        BigDecimal heatingPerHour = heatingObj == null ? null : new BigDecimal(heatingObj.toString());
+        boolean withHeating = Boolean.TRUE.equals(request.getHeating());
 
-        BigDecimal baseAmount = unitPrice
-                .multiply(BigDecimal.valueOf(request.getHoursCount()))
-                .setScale(2, RoundingMode.HALF_UP);
-        equipmentAmount = equipmentAmount.setScale(2, RoundingMode.HALF_UP);
-
-        BigDecimal grossTotal = baseAmount.add(equipmentAmount);
-        BigDecimal discountAmount = grossTotal
-                .multiply(discountPercent)
-                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        BigDecimal totalAmount = grossTotal.subtract(discountAmount).max(BigDecimal.ZERO);
+        BookingPricing.Amounts amounts;
+        try {
+            amounts = BookingPricing.calculate(
+                    pricePerHour, request.getHoursCount(), heatingPerHour, withHeating,
+                    equipmentAmount, discountPercent);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
 
         // 7. Inserare rezervare + sloturi orare + echipamente
         Timestamp nowTs = Timestamp.valueOf(nowLocal);
         Timestamp startTs = Timestamp.valueOf(startLocal);
 
         KeyHolder keyHolder = new GeneratedKeyHolder();
-        BigDecimal finalEquipmentAmount = equipmentAmount;
         jdbcTemplate.update(con -> {
             PreparedStatement ps = con.prepareStatement(
                     "INSERT INTO bookings (" +
                             "user_id, facility_id, type, status, start_at, hours_count, " +
                             "unit_price, base_amount, equipment_amount, discount_percent, discount_amount, total_amount, "
                             +
-                            "terms_version_id, terms_accepted_at" +
-                            ") VALUES (?, ?, ?, 'in_asteptare', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            "terms_version_id, terms_accepted_at, with_heating, heating_amount, activity_id, unit_id" +
+                            ") VALUES (?, ?, ?, 'in_asteptare', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     Statement.RETURN_GENERATED_KEYS);
             ps.setLong(1, userId);
             ps.setLong(2, request.getFacilityId());
             ps.setString(3, request.getType().getValue());
             ps.setTimestamp(4, startTs);
             ps.setInt(5, request.getHoursCount());
-            ps.setBigDecimal(6, unitPrice);
-            ps.setBigDecimal(7, baseAmount);
-            ps.setBigDecimal(8, finalEquipmentAmount);
+            ps.setBigDecimal(6, amounts.unitPrice());
+            ps.setBigDecimal(7, amounts.baseAmount());
+            ps.setBigDecimal(8, amounts.equipmentAmount());
             ps.setBigDecimal(9, discountPercent);
-            ps.setBigDecimal(10, discountAmount);
-            ps.setBigDecimal(11, totalAmount);
+            ps.setBigDecimal(10, amounts.discountAmount());
+            ps.setBigDecimal(11, amounts.totalAmount());
             ps.setLong(12, request.getTermsVersionId());
             ps.setTimestamp(13, nowTs);
+            ps.setBoolean(14, withHeating);
+            ps.setBigDecimal(15, amounts.heatingAmount());
+            ps.setLong(16, activity.id());
+            ps.setObject(17, unitId);
             return ps;
         }, keyHolder);
 
@@ -302,8 +374,8 @@ public class BookingService {
         for (int i = 0; i < request.getHoursCount(); i++) {
             Timestamp slotTs = Timestamp.valueOf(startLocal.plusHours(i));
             jdbcTemplate.update(
-                    "INSERT INTO booking_slots (booking_id, facility_id, slot_start) VALUES (?, ?, ?)",
-                    bookingId, request.getFacilityId(), slotTs);
+                    "INSERT INTO booking_slots (booking_id, facility_id, unit_id, is_ticket, slot_start) VALUES (?, ?, ?, ?, ?)",
+                    bookingId, request.getFacilityId(), unitId, activity.isTicket(), slotTs);
         }
 
         for (EquipmentLine line : equipmentLines) {
@@ -372,6 +444,8 @@ public class BookingService {
                 .unitPrice(new BigDecimal(row.get("unit_price").toString()))
                 .baseAmount(new BigDecimal(row.get("base_amount").toString()))
                 .equipmentAmount(new BigDecimal(row.get("equipment_amount").toString()))
+                .heating(toBoolean(row.get("with_heating")))
+                .heatingAmount(new BigDecimal(row.get("heating_amount").toString()))
                 .discountPercent(new BigDecimal(row.get("discount_percent").toString()))
                 .discountAmount(new BigDecimal(row.get("discount_amount").toString()))
                 .termsVersionId(((Number) row.get("terms_version_id")).longValue())
@@ -496,6 +570,59 @@ public class BookingService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Rezervarea nu a fost găsită.");
         }
         return statuses.getFirst();
+    }
+
+    /** Activitatea cerută (sau singura activitate a facilității); 400 dacă lipsește ori nu e validă. */
+    private BookingActivities.Activity resolveActivity(Long facilityId, Long requestedActivityId) {
+        List<BookingActivities.Activity> activities = jdbcTemplate.query(
+                "SELECT id, name, start_hour, end_hour, persons_per_unit FROM facility_activities " +
+                        "WHERE facility_id = ? ORDER BY sort_order ASC, id ASC",
+                (rs, rowNum) -> new BookingActivities.Activity(
+                        rs.getLong("id"),
+                        rs.getString("name"),
+                        rs.getObject("start_hour", Integer.class),
+                        rs.getObject("end_hour", Integer.class),
+                        rs.getObject("persons_per_unit", Integer.class)),
+                facilityId);
+        try {
+            return BookingActivities.resolve(activities, requestedActivityId);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    /**
+     * La facilitățile cu culoare: biletele pe persoană au nevoie de locuri libere, iar un culoar
+     * se închiriază doar dacă biletele nu ocupă deja restul bazinului. Rândul facilității e blocat
+     * (FOR UPDATE) până la finalul tranzacției, ca două rezervări simultane să nu depășească locurile.
+     */
+    private void checkSharedCapacity(long facilityId, int unitCount, BookingActivities.Activity activity,
+                                     LocalDateTime startLocal, int hoursCount) {
+        jdbcTemplate.queryForList("SELECT id FROM facilities WHERE id = ? FOR UPDATE", facilityId);
+        Integer personsPerUnit = scheduleRepository.personsPerUnit(facilityId);
+        FacilityScheduleRepository.SharedUsage usage =
+                scheduleRepository.sharedUsage(facilityId, startLocal.toLocalDate());
+        for (int i = 0; i < hoursCount; i++) {
+            int hour = startLocal.getHour() + i;
+            int rented = usage.rentedByHour().getOrDefault(hour, 0);
+            int tickets = usage.ticketsByHour().getOrDefault(hour, 0);
+            boolean fits = activity.isTicket()
+                    ? SharedCapacity.freeSpots(unitCount, activity.personsPerUnit(), rented, tickets) > 0
+                    : SharedCapacity.canRentUnit(unitCount, personsPerUnit, rented, tickets);
+            if (!fits) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, activity.isTicket()
+                        ? String.format("Nu mai sunt locuri libere la ora %02d:00.", hour)
+                        : String.format("Culoarul nu se mai poate închiria la ora %02d:00: "
+                        + "celelalte culoare sunt ocupate de înotul de agrement.", hour));
+            }
+        }
+    }
+
+    private static boolean toBoolean(Object value) {
+        if (value instanceof Boolean b) {
+            return b;
+        }
+        return value != null && ((Number) value).intValue() != 0;
     }
 
     private BookingSummary mapBookingSummary(ResultSet rs) throws SQLException {

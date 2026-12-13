@@ -28,6 +28,7 @@ export type UpdateUserRequest = Schemas["UpdateUserRequest"];
 export type AppSettings = Schemas["AppSettings"];
 export type FacilityHours = Schemas["FacilityHours"];
 export type Facility = Schemas["Facility"];
+export type FacilityActivity = Schemas["FacilityActivity"];
 export type SlotAvailability = Schemas["SlotAvailability"];
 export type Equipment = Schemas["Equipment"];
 export type Terms = Schemas["Terms"];

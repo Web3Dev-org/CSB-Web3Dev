@@ -366,6 +366,17 @@ paths:
             type: string
             format: date
             example: '2026-11-18'
+        - name: unitId
+          in: query
+          required: false
+          description: >-
+            Unitatea (ex. culoarul) pentru care se cere disponibilitatea. La facilitățile cu unități, fără `unitId`
+            se întoarce disponibilitatea biletelor pe persoană (cu `freeSpots`), dacă facilitatea are o astfel de activitate.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 2
       responses:
         '200':
           description: Lista sloturilor orare pentru ziua respectivă
@@ -1333,8 +1344,9 @@ components:
       type: string
       description: |
         Tipul tarifului aplicat rezervării:
-        - `ora`: tarif standard pe oră (`pricePerHour * hoursCount`)
-        - `joc`: tarif pe joc (`pricePerHour * gameMultiplier * hoursCount`)
+        - `ora`: tarif pe oră (`pricePerHour * hoursCount`), singurul acceptat la rezervările noi
+        - `joc`: tarif pe joc, scos din aplicație; păstrat doar pentru citirea rezervărilor vechi
+          (`POST /bookings` cu `joc` răspunde 400)
       enum:
         - ora
         - joc
@@ -1732,7 +1744,12 @@ components:
         - description
         - pricePerHour
         - gameMultiplier
+        - activities
         - hours
+        - season
+        - bookableNow
+        - units
+        - closures
       properties:
         id:
           type: integer
@@ -1754,8 +1771,10 @@ components:
           type: number
           format: decimal
           minimum: 0
-          description: Prețul de bază pe oră, în RON (`DECIMAL(10,2)`)
-          example: 40.00
+          description: >-
+            Prețul de referință pe oră, în RON (`DECIMAL(10,2)`): cel mai mic tarif pentru persoane
+            din afara USV. Prețul efectiv depinde de activitate și de statutul utilizatorului (vezi `activities`).
+          example: 60.00
         gameMultiplier:
           type: number
           format: decimal
@@ -1763,11 +1782,166 @@ components:
           exclusiveMinimum: true
           description: Multiplicatorul aplicat pentru rezervări de tip `joc` (`DECIMAL(4,2)`, implicit `1.50`)
           example: 1.50
+        activities:
+          type: array
+          minItems: 1
+          description: >-
+            Activitățile care se pot rezerva pe facilitate (ex. Tenis / Baschet, handbal, volei),
+            fiecare cu tarifele ei; utilizatorul alege una la rezervare
+          items:
+            $ref: '#/components/schemas/FacilityActivity'
         hours:
           type: array
           description: Programul săptămânal de funcționare al facilității
           items:
             $ref: '#/components/schemas/FacilityHours'
+        season:
+          type: string
+          enum: [iarna, vara]
+          nullable: true
+          description: >-
+            Sezonul în care se poate rezerva: `iarna` = 1 noiembrie – 31 martie (terenul cu balon),
+            `vara` = 1 aprilie – 31 octombrie (fără balon), `null` = tot anul
+          example: iarna
+        units:
+          type: array
+          description: >-
+            Unitățile rezervabile separat din facilitate (ex. culoarele bazinului); utilizatorul alege una
+            la rezervare. Listă goală = facilitatea se rezervă întreagă.
+          items:
+            $ref: '#/components/schemas/FacilityUnit'
+        closures:
+          type: array
+          description: Perioadele în care facilitatea este închisă (ex. sesiuni de examene, vacanțe)
+          items:
+            $ref: '#/components/schemas/FacilityClosure'
+        bookableNow:
+          type: boolean
+          description: >-
+            `true` dacă facilitatea se poate rezerva în cel puțin o zi din fereastra curentă de rezervare
+            (de mâine până la `bookingHorizonDays`), ținând cont de sezon
+          example: true
+
+    FacilityUnit:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Identificatorul unității (ex. culoarul)
+          example: 1
+        name:
+          type: string
+          maxLength: 50
+          description: Denumirea unității
+          example: Culoar 1
+
+    FacilityClosure:
+      type: object
+      required:
+        - startDate
+        - endDate
+        - reason
+      properties:
+        startDate:
+          type: string
+          format: date
+          description: Prima zi închisă (inclusiv)
+          example: '2026-12-21'
+        endDate:
+          type: string
+          format: date
+          description: Ultima zi închisă (inclusiv)
+          example: '2027-01-04'
+        reason:
+          type: string
+          nullable: true
+          description: Motivul închiderii
+          example: Vacanța de iarnă
+
+    FacilityActivity:
+      type: object
+      required:
+        - id
+        - name
+        - startHour
+        - endHour
+        - prices
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Identificatorul activității
+          example: 3
+        name:
+          type: string
+          maxLength: 100
+          description: Denumirea activității
+          example: Tenis
+        startHour:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 23
+          nullable: true
+          description: Prima oră de început permisă pentru activitate (`null` = programul facilității)
+          example: 18
+        endHour:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 24
+          nullable: true
+          description: Ora până la care trebuie să se termine rezervarea (exclusiv; `null` = programul facilității)
+          example: 22
+        personsPerUnit:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+          description: >-
+            Doar la activitățile cu bilet pe persoană (ex. înotul de agrement): câte persoane încap pe o unitate
+            liberă (culoar). Rezervarea nu alege unitatea; locurile dintr-o oră = unitățile neînchiriate × valoarea.
+            `null` = activitatea ocupă facilitatea întreagă sau o unitate aleasă.
+          example: 6
+        prices:
+          type: array
+          description: Tariful pe oră pentru fiecare statut de utilizator (student, angajat, extern)
+          items:
+            $ref: '#/components/schemas/FacilityPrice'
+
+    FacilityPrice:
+      type: object
+      required:
+        - statusCode
+        - pricePerHour
+        - heatingPerHour
+      properties:
+        statusCode:
+          type: string
+          maxLength: 20
+          description: Codul statutului de utilizator (`student`, `cadru`, `extern`)
+          example: student
+        pricePerHour:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Prețul pe oră pentru acest statut, în RON (`DECIMAL(10,2)`); 0 = gratuit
+          example: 30.00
+        heatingPerHour:
+          type: number
+          format: decimal
+          minimum: 0
+          nullable: true
+          description: >-
+            Suplimentul pe oră pentru încălzire, în RON (`null` = facilitatea nu are opțiunea
+            de încălzire; 0 = încălzire inclusă gratuit pentru acest statut)
+          example: 20.00
 
     SlotAvailability:
       type: object
@@ -1794,6 +1968,15 @@ components:
             - `blocat`: indisponibil ca urmare a unei blocări administrative
             - `disponibil`: în program și neocupat
           example: disponibil
+        freeSpots:
+          type: integer
+          format: int32
+          minimum: 0
+          nullable: true
+          description: >-
+            Locurile libere pe persoană în ora respectivă (doar pentru disponibilitatea biletelor pe persoană,
+            ex. înotul de agrement, cerută fără `unitId`); `null` în rest
+          example: 24
 
     Equipment:
       type: object
@@ -1802,6 +1985,9 @@ components:
         - name
         - price
         - stock
+        - facilityId
+        - activityId
+        - priceUnit
       properties:
         id:
           type: integer
@@ -1827,6 +2013,31 @@ components:
           nullable: true
           description: Stocul disponibil (`null` indică stoc nelimitat)
           example: null
+        facilityId:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+          description: >-
+            Facilitatea la care se poate închiria echipamentul
+            (`null` = disponibil la toate facilitățile)
+          example: null
+        activityId:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+          description: >-
+            Activitatea pentru care se poate închiria (ex. rachetă doar la Tenis);
+            `null` = la toate activitățile facilității
+          example: 3
+        priceUnit:
+          type: string
+          enum: [rezervare, bucata, ora]
+          description: >-
+            Cum se aplică prețul: `rezervare` = o singură dată pe rezervare (cantitate 1),
+            `bucata` = pe bucată (cantitatea aleasă), `ora` = pe oră (preț × numărul de ore, cantitate 1)
+          example: bucata
 
     Terms:
       type: object
@@ -1870,6 +2081,20 @@ components:
           minimum: 1
           description: Identificatorul facilității sportive rezervate
           example: 1
+        activityId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            Activitatea aleasă (din `Facility.activities`); obligatorie dacă facilitatea are mai multe
+            activități, altfel se folosește singura activitate
+          example: 3
+        unitId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Unitatea aleasă (ex. culoarul, din `Facility.units`); obligatorie dacă facilitatea are unități
+          example: 2
         type:
           $ref: '#/components/schemas/BookingType'
         startAt:
@@ -1890,6 +2115,13 @@ components:
           minimum: 1
           description: ID-ul termenilor acceptați (din `GET /app/terms/current`)
           example: 1
+        heating:
+          type: boolean
+          default: false
+          description: >-
+            Rezervare cu încălzire (doar la facilitățile care au `heatingPerHour` pentru statutul
+            utilizatorului); suplimentul se adaugă pentru fiecare oră
+          example: true
         equipment:
           type: array
           default: []
@@ -2068,6 +2300,8 @@ components:
             - unitPrice
             - baseAmount
             - equipmentAmount
+            - heating
+            - heatingAmount
             - discountPercent
             - discountAmount
             - termsVersionId
@@ -2095,6 +2329,16 @@ components:
               minimum: 0
               description: Valoarea totală a echipamentelor închiriate, în RON (`DECIMAL(10,2)`)
               example: 20.00
+            heating:
+              type: boolean
+              description: Rezervarea include încălzire
+              example: true
+            heatingAmount:
+              type: number
+              format: decimal
+              minimum: 0
+              description: Suplimentul total pentru încălzire (`heatingPerHour * hoursCount`), în RON (`DECIMAL(10,2)`)
+              example: 40.00
             discountPercent:
               type: number
               format: decimal

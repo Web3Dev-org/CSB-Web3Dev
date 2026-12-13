@@ -174,7 +174,8 @@ const ProfileForm: FC<ProfileFormProps> = ({ user, updateUserState }) => {
               Informații Personale
             </h2>
             <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
-              {user.statusLabel} · Reducere {user.discountPercent}%
+              {user.statusLabel}
+              {user.discountPercent > 0 && ` · Reducere ${user.discountPercent}%`}
               {user.statusVerified ? " (verificat)" : " (neverificat)"}
             </span>
           </div>

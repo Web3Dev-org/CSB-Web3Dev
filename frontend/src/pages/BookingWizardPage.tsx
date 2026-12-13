@@ -521,6 +521,7 @@ export const BookingWizardPage: React.FC = () => {
       {currentStep === 1 && (
         <Options
           facility={facility}
+          userStatusCode={user.statusCode}
           equipmentCatalog={equipmentCatalog}
           settings={settings}
           initialData={optionsData}
@@ -547,6 +548,12 @@ export const BookingWizardPage: React.FC = () => {
           draftId={draftId}
           onBookingCreated={(booking) => {
             setCreatedBooking(booking);
+            // Rezervările gratuite (ex. pista pentru studenți) nu au pas de plată.
+            if (booking.totalAmount === 0) {
+              setCompletedPayment(null);
+              goToStep(5);
+              return;
+            }
             goToStep(4);
           }}
           onBack={() => void goToDraftStep(2)}

@@ -1,6 +1,19 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import {
+  activityHoursLabel,
+  defaultActivity,
+  equipmentForActivity,
+  equipmentPriceLabel,
+  equipmentUnitPrice,
+  MAX_EQUIPMENT_PIECES,
+  fitsActivityHours,
+  formatHourlyPrice,
+  heatingForStatus,
+  priceForStatus,
+} from "../../utils/pricing";
+import { isActivityOpenToStatus } from "../../utils/schedule";
+import {
   apiClient,
   ApiProblemError,
   unwrap,
@@ -16,19 +29,31 @@ import {
 export interface SelectedEquipmentItem {
   equipmentId: number;
   name: string;
+  /** Prețul unei unități; la echipamentele „pe oră” include deja orele rezervate. */
   unitPrice: number;
+  /** Lipsește în ciornele salvate înainte de unitățile de preț. */
+  priceUnit?: Equipment["priceUnit"];
   quantity: number;
 }
 
 export interface BookingOptionsData {
   facilityId: number;
   facilityName: string;
+  /** Activitatea aleasă (ex. Tenis); `null` cât timp utilizatorul n-a ales. */
+  activityId: number | null;
+  activityName: string | null;
+  /** Unitatea aleasă (ex. culoarul bazinului); `null` la facilitățile rezervate întregi. */
+  unitId?: number | null;
+  unitName?: string | null;
   type: BookingType;
   startAt: string; // ISO 8601 Europe/Bucharest ex. 2026-11-18T18:00:00+02:00
   displayLabel: string;
   hoursCount: number;
   unitPrice: number;
   baseAmount: number;
+  /** Rezervare cu încălzire (doar la facilitățile care au opțiunea). */
+  heating: boolean;
+  heatingAmount: number;
   equipmentAmount: number;
   equipment: SelectedEquipmentItem[];
   equipmentRequest: BookingEquipmentRequest[];
@@ -36,6 +61,8 @@ export interface BookingOptionsData {
 
 interface OptionsProps {
   facility: Facility;
+  /** Statutul utilizatorului (student / cadru / extern): stabilește tariful pe oră. */
+  userStatusCode: string;
   equipmentCatalog: Equipment[];
   settings?: AppSettings;
   initialData?: BookingOptionsData | null;
@@ -98,6 +125,7 @@ function buildBucharestIsoTimestamp(isoDate: string, startTime: string): string 
 
 export const Options: React.FC<OptionsProps> = ({
   facility,
+  userStatusCode,
   equipmentCatalog,
   settings,
   initialData,
@@ -107,11 +135,41 @@ export const Options: React.FC<OptionsProps> = ({
   const horizonDays = settings?.bookingHorizonDays ?? 7;
   const currency = settings?.currency ?? "RON";
 
-  const [bookingType, setBookingType] = useState<BookingType>(
-    initialData?.type ?? "ora",
-  );
+  // Rezervările se fac doar pe oră (tariful „pe joc” a fost scos).
+  const bookingType: BookingType = "ora";
   const [hoursCount, setHoursCount] = useState<number>(
     initialData?.hoursCount ?? 1,
+  );
+  // ciornele salvate înainte de activități nu au câmpul: se folosește singura activitate, dacă există
+  const [activityId, setActivityId] = useState<number | null>(
+    () => initialData?.activityId ?? defaultActivity(facility)?.id ?? null,
+  );
+  const activity = useMemo(
+    () => facility.activities.find((a) => a.id === activityId) ?? null,
+    [facility.activities, activityId],
+  );
+  // valori primitive pentru useMemo (obiectul activity nu e o dependență stabilă)
+  const selectedActivityId = activity?.id ?? null;
+  const selectedActivityName = activity?.name ?? null;
+
+  // Culoarul (la bazin): fiecare culoar are calendarul lui; implicit primul culoar.
+  const [unitId, setUnitId] = useState<number | null>(() => {
+    const saved = facility.units.find((u) => u.id === initialData?.unitId);
+    return saved?.id ?? facility.units[0]?.id ?? null;
+  });
+  // Biletele pe persoană (ex. înot de agrement) nu se rezervă pe culoar.
+  const isTicket = activity?.personsPerUnit != null;
+  const needsUnit = facility.units.length > 0 && activity !== null && !isTicket;
+  // fără culoar, la bazin se cere disponibilitatea biletelor (locuri libere pe oră)
+  const queryUnitId = needsUnit && unitId !== null ? unitId : undefined;
+  const chosenUnitId = needsUnit ? unitId : null;
+  const selectedUnitName = needsUnit
+    ? (facility.units.find((u) => u.id === unitId)?.name ?? null)
+    : null;
+
+  // ciornele salvate înainte de opțiunea de încălzire nu au câmpul
+  const [heatingChecked, setHeatingChecked] = useState<boolean>(
+    initialData?.heating ?? false,
   );
 
   const [selectedSlot, setSelectedSlot] = useState<{
@@ -185,7 +243,7 @@ export const Options: React.FC<OptionsProps> = ({
               apiClient.GET("/facilities/{id}/availability", {
                 params: {
                   path: { id: facility.id },
-                  query: { date: day.isoDate },
+                  query: { date: day.isoDate, unitId: queryUnitId },
                 },
               }),
             );
@@ -212,7 +270,7 @@ export const Options: React.FC<OptionsProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [days, facility.id]);
+  }, [days, facility.id, queryUnitId]);
 
   // Determină intervalul orar relevant al facilității din programul săptămânal
   const visibleHours = useMemo(() => {
@@ -231,11 +289,16 @@ export const Options: React.FC<OptionsProps> = ({
     return list;
   }, [facility.hours]);
 
-  const pricePerHour = facility.pricePerHour;
-  const pricePerGame = +(facility.pricePerHour * facility.gameMultiplier).toFixed(
-    2,
+  const pricePerHour = activity
+    ? priceForStatus(activity, userStatusCode, facility.pricePerHour)
+    : 0;
+
+  // Doar echipamentele activității alese (ex. rachetă la Tenis, minge de baschet la Baschet)
+  const facilityEquipment = useMemo(
+    () => equipmentForActivity(equipmentCatalog, facility.id, selectedActivityId),
+    [equipmentCatalog, facility.id, selectedActivityId],
   );
-  const unitPrice = bookingType === "ora" ? pricePerHour : pricePerGame;
+  const unitPrice = pricePerHour;
 
   const isRangeAvailable = (
     isoDate: string,
@@ -246,6 +309,9 @@ export const Options: React.FC<OptionsProps> = ({
     if (!daySlots) return false;
 
     const startHour = Number.parseInt(startTime.slice(0, 2), 10);
+    if (activity && !fitsActivityHours(activity, startHour, duration)) {
+      return false;
+    }
     for (let offset = 0; offset < duration; offset++) {
       const targetTime = `${String(startHour + offset).padStart(2, "0")}:00`;
       const slot = daySlots.find((s) => s.startTime === targetTime);
@@ -283,23 +349,36 @@ export const Options: React.FC<OptionsProps> = ({
     });
   };
 
+  const handleQuantityChange = (item: Equipment, quantity: number): void => {
+    setQuantities((prev) => ({ ...prev, [item.id]: quantity }));
+  };
+
   const selectedEquipment: SelectedEquipmentItem[] = useMemo(() => {
-    return equipmentCatalog
+    return facilityEquipment
       .filter((item) => (quantities[item.id] ?? 0) > 0)
       .map((item) => ({
         equipmentId: item.id,
         name: item.name,
-        unitPrice: item.price,
-        quantity: quantities[item.id],
+        // echipamentele „pe oră” au prețul unitar înmulțit cu orele rezervate (ca pe server)
+        unitPrice: equipmentUnitPrice(item, hoursCount),
+        priceUnit: item.priceUnit,
+        quantity: item.priceUnit === "bucata" ? quantities[item.id] : 1,
       }));
-  }, [equipmentCatalog, quantities]);
+  }, [facilityEquipment, quantities, hoursCount]);
 
   const baseAmount = +(unitPrice * hoursCount).toFixed(2);
+  const heatingPerHour = activity
+    ? heatingForStatus(activity, userStatusCode)
+    : null;
+  const heating = heatingChecked && heatingPerHour !== null;
+  const heatingAmount = heating
+    ? +((heatingPerHour ?? 0) * hoursCount).toFixed(2)
+    : 0;
   const equipmentAmount = +selectedEquipment
     .reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
     .toFixed(2);
   const estimatedSubtotal = selectedSlot
-    ? +(baseAmount + equipmentAmount).toFixed(2)
+    ? +(baseAmount + heatingAmount + equipmentAmount).toFixed(2)
     : 0;
 
 
@@ -307,6 +386,10 @@ export const Options: React.FC<OptionsProps> = ({
     () => ({
       facilityId: facility.id,
       facilityName: facility.name,
+      activityId: selectedActivityId,
+      activityName: selectedActivityName,
+      unitId: chosenUnitId,
+      unitName: selectedUnitName,
       type: bookingType,
 
       startAt: selectedSlot
@@ -323,6 +406,8 @@ export const Options: React.FC<OptionsProps> = ({
       hoursCount,
       unitPrice,
       baseAmount,
+      heating,
+      heatingAmount,
       equipmentAmount,
       equipment: selectedEquipment,
 
@@ -334,11 +419,17 @@ export const Options: React.FC<OptionsProps> = ({
     [
       facility.id,
       facility.name,
+      selectedActivityId,
+      selectedActivityName,
+      chosenUnitId,
+      selectedUnitName,
       bookingType,
       selectedSlot,
       hoursCount,
       unitPrice,
       baseAmount,
+      heating,
+      heatingAmount,
       equipmentAmount,
       selectedEquipment,
     ],
@@ -364,7 +455,56 @@ export const Options: React.FC<OptionsProps> = ({
 
 
 
+  const handleSelectActivity = (id: number): void => {
+    const next = facility.activities.find((a) => a.id === id);
+    setActivityId(id);
+    setValidationError("");
+    // echipamentele activității anterioare (ex. rachetă) nu se păstrează
+    const keepIds = new Set(
+      equipmentForActivity(equipmentCatalog, facility.id, id).map((e) => e.id),
+    );
+    setQuantities((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).filter(([eqId]) => keepIds.has(Number(eqId))),
+      ),
+    );
+    if (!next) return;
+    // la bazin, agrementul și închirierea culoarului au calendare diferite
+    if (facility.units.length > 0) {
+      setSelectedSlot(null);
+    }
+    // încălzirea și intervalul ales pot să nu mai fie valabile pentru noua activitate
+    if (heatingForStatus(next, userStatusCode) === null) {
+      setHeatingChecked(false);
+    }
+    if (
+      selectedSlot &&
+      !fitsActivityHours(
+        next,
+        Number.parseInt(selectedSlot.startTime.slice(0, 2), 10),
+        hoursCount,
+      )
+    ) {
+      setSelectedSlot(null);
+    }
+  };
+
   const handleContinue = (): void => {
+    if (!activity) {
+      setValidationError("Alege mai întâi activitatea pe care vrei să o rezervi.");
+      return;
+    }
+
+    if (!isActivityOpenToStatus(activity, userStatusCode)) {
+      setValidationError("Activitatea selectată nu este disponibilă pentru statutul tău.");
+      return;
+    }
+
+    if (needsUnit && unitId === null) {
+      setValidationError("Alege culoarul pe care vrei să îl rezervi.");
+      return;
+    }
+
     if (!selectedSlot) {
       setValidationError(
         "Selectează mai întâi un interval orar disponibil din calendar.",
@@ -388,12 +528,18 @@ export const Options: React.FC<OptionsProps> = ({
     onNext({
       facilityId: facility.id,
       facilityName: facility.name,
+      activityId: selectedActivityId,
+      activityName: selectedActivityName,
+      unitId: chosenUnitId,
+      unitName: selectedUnitName,
       type: bookingType,
       startAt,
       displayLabel: `${selectedSlot.dayLabel}, ${selectedSlot.startTime} (${hoursCount}h)`,
       hoursCount,
       unitPrice,
       baseAmount,
+      heating,
+      heatingAmount,
       equipmentAmount,
       equipment: selectedEquipment,
       equipmentRequest: selectedEquipment.map((e) => ({
@@ -406,7 +552,13 @@ export const Options: React.FC<OptionsProps> = ({
   const renderSlotButton = (day: DayColumn, time: string) => {
     const daySlots = availabilityByDate[day.isoDate] ?? [];
     const slot = daySlots.find((s) => s.startTime === time);
-    const status: SlotStatus = slot?.status ?? "inchis";
+    const hour = Number.parseInt(time.slice(0, 2), 10);
+    // orele din afara ferestrei activității (ex. tenis doar 18–22) apar închise
+    const outsideActivityHours =
+      activity !== null && !fitsActivityHours(activity, hour, 1);
+    const status: SlotStatus = outsideActivityHours
+      ? "inchis"
+      : (slot?.status ?? "inchis");
 
     const canSelect =
       status === "disponibil" && isRangeAvailable(day.isoDate, time, hoursCount);
@@ -465,7 +617,7 @@ export const Options: React.FC<OptionsProps> = ({
               : "bg-slate-900 text-slate-500 border border-slate-800 cursor-not-allowed"
         }`}
       >
-        liber
+        {slot?.freeSpots != null ? `${slot.freeSpots} locuri` : "liber"}
       </button>
     );
   };
@@ -474,33 +626,90 @@ export const Options: React.FC<OptionsProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
       {/* Panou Stânga: Tip Rezervare, Durată & Echipament */}
       <div className="lg:col-span-1 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-6">
-        <div>
-          <h3 className="text-sm font-semibold text-slate-300 mb-3">
-            Tip tarif
-          </h3>
-          <div className="space-y-2">
-            <label className="flex items-center gap-3 cursor-pointer text-sm text-slate-200">
-              <input
-                type="radio"
-                name="bookingType"
-                checked={bookingType === "ora"}
-                onChange={() => setBookingType("ora")}
-                className="accent-sky-500"
-              />
-              Pe oră ({pricePerHour} {currency}/h)
-            </label>
-            <label className="flex items-center gap-3 cursor-pointer text-sm text-slate-200">
-              <input
-                type="radio"
-                name="bookingType"
-                checked={bookingType === "joc"}
-                onChange={() => setBookingType("joc")}
-                className="accent-sky-500"
-              />
-              Pe joc ({pricePerGame} {currency}/h)
-            </label>
+        {facility.activities.length > 1 && (
+          <div>
+            <h3 className="text-sm font-semibold text-slate-300 mb-3">
+              Ce vrei să joci?
+            </h3>
+            <div className="space-y-2">
+              {facility.activities.map((item) => {
+                const hoursLabel = activityHoursLabel(item);
+                return (
+                  <label
+                    key={item.id}
+                    className="flex items-start gap-3 cursor-pointer text-sm text-slate-200"
+                  >
+                    <input
+                      type="radio"
+                      name="activity"
+                      checked={activityId === item.id}
+                      disabled={!isActivityOpenToStatus(item, userStatusCode)}
+                      onChange={() => handleSelectActivity(item.id)}
+                      className="accent-sky-500 mt-1"
+                    />
+                    <span>
+                      {item.name}
+                      <span className="block text-xs text-slate-400">
+                        {isActivityOpenToStatus(item, userStatusCode)
+                          ? formatHourlyPrice(
+                              priceForStatus(item, userStatusCode, facility.pricePerHour),
+                              currency,
+                            )
+                          : "indisponibil pentru statutul tău"}
+                        {item.personsPerUnit != null ? " · pe persoană" : ""}
+                        {hoursLabel ? ` · ${hoursLabel}` : ""}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
+
+        {needsUnit && (
+          <div>
+            <label
+              htmlFor="unitId"
+              className="block text-sm font-semibold text-slate-300 mb-2"
+            >
+              Culoar
+            </label>
+            <select
+              id="unitId"
+              value={unitId ?? ""}
+              onChange={(e) => {
+                setUnitId(Number(e.target.value));
+                setValidationError("");
+              }}
+              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500"
+            >
+              {facility.units.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-500 mt-1">
+              Calendarul arată orele libere pe culoarul ales.
+            </p>
+          </div>
+        )}
+
+        {activity && !isActivityOpenToStatus(activity, userStatusCode) && (
+          <p className="text-sm text-amber-400">
+            Activitatea nu este disponibilă pentru statutul tău.
+          </p>
+        )}
+
+        {activity && isActivityOpenToStatus(activity, userStatusCode) && (
+          <div>
+            <h3 className="text-sm font-semibold text-slate-300 mb-1">Tarif</h3>
+            <p className="text-sm text-slate-200">
+              {formatHourlyPrice(pricePerHour, currency)}
+            </p>
+          </div>
+        )}
 
         <div>
           <label
@@ -526,26 +735,55 @@ export const Options: React.FC<OptionsProps> = ({
           </select>
         </div>
 
-        {equipmentCatalog.length > 0 && (
+        {heatingPerHour !== null && (
+          <div>
+            <h3 className="text-sm font-semibold text-slate-300 mb-3">
+              Încălzire
+            </h3>
+            <label className="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={heatingChecked}
+                onChange={(e) => setHeatingChecked(e.target.checked)}
+                className="accent-sky-500 rounded"
+              />
+              <span>
+                Cu încălzire (
+                {heatingPerHour === 0
+                  ? "inclusă gratuit"
+                  : `+${heatingPerHour} ${currency}/oră`}
+                )
+              </span>
+            </label>
+          </div>
+        )}
+
+        {facilityEquipment.length > 0 && (
           <div>
             <h3 className="text-sm font-semibold text-slate-300 mb-3">
               Echipament extra
             </h3>
             <div className="space-y-2.5">
-              {equipmentCatalog.map((item) => {
+              {facilityEquipment.map((item) => {
                 const outOfStock = item.stock !== null && item.stock <= 0;
                 const checked = (quantities[item.id] ?? 0) > 0;
+                const maxPieces = Math.min(
+                  MAX_EQUIPMENT_PIECES,
+                  item.stock ?? MAX_EQUIPMENT_PIECES,
+                );
 
                 return (
-                  <label
+                  <div
                     key={item.id}
-                    className={`flex items-center justify-between gap-2 text-sm ${
-                      outOfStock
-                        ? "text-slate-500 cursor-not-allowed"
-                        : "text-slate-200 cursor-pointer"
-                    }`}
+                    className="flex items-center justify-between gap-2 text-sm"
                   >
-                    <span className="flex items-center gap-2.5">
+                    <label
+                      className={`flex items-center gap-2.5 ${
+                        outOfStock
+                          ? "text-slate-500 cursor-not-allowed"
+                          : "text-slate-200 cursor-pointer"
+                      }`}
+                    >
                       <input
                         type="checkbox"
                         disabled={outOfStock}
@@ -554,15 +792,33 @@ export const Options: React.FC<OptionsProps> = ({
                         className="accent-sky-500 rounded"
                       />
                       <span>
-                        {item.name} (+{item.price} {currency})
+                        {item.name} ({equipmentPriceLabel(item, currency)})
                       </span>
-                    </span>
+                    </label>
                     {outOfStock && (
                       <span className="text-[11px] text-rose-400">
                         epuizat
                       </span>
                     )}
-                  </label>
+                    {checked && item.priceUnit === "bucata" && (
+                      <select
+                        aria-label={`Cantitate ${item.name}`}
+                        value={quantities[item.id]}
+                        onChange={(e) =>
+                          handleQuantityChange(item, Number(e.target.value))
+                        }
+                        className="bg-slate-950 border border-slate-800 rounded px-1.5 py-0.5 text-xs text-white focus:outline-none focus:border-sky-500"
+                      >
+                        {Array.from({ length: maxPieces }, (_, i) => i + 1).map(
+                          (n) => (
+                            <option key={n} value={n}>
+                              {n} buc
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    )}
+                  </div>
                 );
               })}
             </div>
