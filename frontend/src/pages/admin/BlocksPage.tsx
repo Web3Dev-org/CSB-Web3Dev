@@ -7,8 +7,11 @@ type Facility = components["schemas"]["Facility"];
 type FacilityBlock = components["schemas"]["FacilityBlock"];
 
 function toIsoLocal(datetimeLocal: string): string {
-  // datetime-local din input este ora locală; îl convertim în ISO UTC
-  return new Date(datetimeLocal).toISOString();
+  // datetime-local din input este ora locală; îl convertim în ISO UTC.
+  // Blocările sunt permise doar la oră fixă — aliniem la :00:00 (backend validează oricum).
+  const d = new Date(datetimeLocal);
+  d.setMinutes(0, 0, 0);
+  return d.toISOString();
 }
 
 function formatInterval(startIso: string, endIso: string): string {
@@ -175,21 +178,23 @@ export const BlocksPage: React.FC = () => {
             />
           </label>
           <label className="text-xs font-semibold text-slate-400">
-            Început
+            Început (doar la oră fixă)
             <input
               type="datetime-local"
               value={startsAt}
               onChange={(e) => setStartsAt(e.target.value)}
+              step={3600}
               className="mt-1 w-full rounded-xl border border-slate-700/60 bg-[#0f1826] px-3 py-2 text-sm text-slate-100"
               required
             />
           </label>
           <label className="text-xs font-semibold text-slate-400">
-            Sfârșit
+            Sfârșit (doar la oră fixă)
             <input
               type="datetime-local"
               value={endsAt}
               onChange={(e) => setEndsAt(e.target.value)}
+              step={3600}
               className="mt-1 w-full rounded-xl border border-slate-700/60 bg-[#0f1826] px-3 py-2 text-sm text-slate-100"
               required
             />

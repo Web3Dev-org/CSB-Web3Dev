@@ -114,11 +114,11 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
     }
   };
 
-  // KAN-90: șterge din istoric toate notificările deja citite
-  const handleDeleteRead = async (): Promise<void> => {
+  // KAN-90: șterge TOATE notificările din istoric (citite și necitite)
+  const handleDeleteAll = async (): Promise<void> => {
     try {
-      await unwrap(apiClient.DELETE("/notifications/read"));
-      setNotifications((prev) => prev.filter((item) => !item.isRead));
+      await unwrap(apiClient.DELETE("/notifications"));
+      setNotifications([]);
     } catch {
       // Ignoră eroarea tranzitorie
     }
@@ -208,8 +208,8 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
                       </button>
                       <button
                         type="button"
-                        title="Șterge notificările citite din istoric"
-                        onClick={() => void handleDeleteRead()}
+                        title="Șterge toate notificările"
+                        onClick={() => void handleDeleteAll()}
                         className="text-slate-400 hover:text-rose-400 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />

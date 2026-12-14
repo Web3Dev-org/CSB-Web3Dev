@@ -46,6 +46,9 @@ class BookingDiscountVerificationTest {
     @BeforeEach
     void setUp() {
         SecurityContextHolder.clearContext();
+        // KAN-100 mută prețul pe activity_prices; discount_percent pe statut e 0 implicit.
+        // Îl setăm la 50 ca să putem verifica în continuare gate-ul KAN-88 (doar verificat).
+        jdbcTemplate.update("UPDATE user_statuses SET discount_percent = 50 WHERE code = 'student'");
     }
 
     @AfterEach
@@ -58,12 +61,12 @@ class BookingDiscountVerificationTest {
         long userId = insertUser("student-neverificat", false);
         authenticate("student-neverificat@student.usv.ro");
 
-        BookingDetail booking = createBooking(userId, 10);
+        BookingDetail booking = createBooking(userId, 2, 10);
 
         assertThat(booking.getDiscountPercent()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(booking.getDiscountAmount()).isEqualByComparingTo(BigDecimal.ZERO);
-        // 1 oră la Sala Polivalentă (40 RON/oră), fără reducere
-        assertThat(booking.getTotalAmount()).isEqualByComparingTo(new BigDecimal("40.00"));
+        // 1 oră Tenis la Sala de sport, tarif student 30 RON/oră, fără reducere (neverificat)
+        assertThat(booking.getTotalAmount()).isEqualByComparingTo(new BigDecimal("30.00"));
     }
 
     @Test
@@ -71,10 +74,11 @@ class BookingDiscountVerificationTest {
         long userId = insertUser("student-verificat", true);
         authenticate("student-verificat@student.usv.ro");
 
-        BookingDetail booking = createBooking(userId, 11);
+        BookingDetail booking = createBooking(userId, 3, 10);
 
         assertThat(booking.getDiscountPercent()).isEqualByComparingTo(new BigDecimal("50.00"));
-        assertThat(booking.getTotalAmount()).isEqualByComparingTo(new BigDecimal("20.00"));
+        // 1 oră Tenis la Sala de sport, tarif student 30 RON/oră, reducere 50% → 15 RON
+        assertThat(booking.getTotalAmount()).isEqualByComparingTo(new BigDecimal("15.00"));
     }
 
     private long insertUser(String localPart, boolean verified) {
@@ -91,13 +95,14 @@ class BookingDiscountVerificationTest {
                 new UsernamePasswordAuthenticationToken(email, null, List.of()));
     }
 
-    private BookingDetail createBooking(long userId, int hour) {
-        LocalDateTime start = LocalDateTime.now(BUCHAREST_ZONE).plusDays(2).withHour(hour)
+    private BookingDetail createBooking(long userId, int dayOffset, int hour) {
+        LocalDateTime start = LocalDateTime.now(BUCHAREST_ZONE).plusDays(dayOffset).withHour(hour)
                 .withMinute(0).withSecond(0).withNano(0);
         OffsetDateTime startAt = start.atZone(BUCHAREST_ZONE).toOffsetDateTime();
 
         BookingRequest request = new BookingRequest()
                 .facilityId(1L)
+                .activityId(4L) // Tenis la Sala de sport (tarif student 30 RON/oră)
                 .type(BookingType.ORA)
                 .startAt(startAt)
                 .hoursCount(1)

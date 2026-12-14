@@ -103,6 +103,17 @@ public class NotificationService {
     }
 
     /**
+     * Șterge toate notificările (citite și necitite) ale utilizatorului curent.
+     *
+     * @return numărul de notificări șterse
+     */
+    @Transactional
+    public int deleteAllMine() {
+        Long userId = getCurrentUserId();
+        return jdbcTemplate.update("DELETE FROM notifications WHERE user_id = ?", userId);
+    }
+
+    /**
      * KAN-90: șterge din istoric toate notificările deja citite ale utilizatorului curent.
      *
      * @return numărul de notificări șterse

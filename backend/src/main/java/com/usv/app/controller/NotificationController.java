@@ -43,4 +43,10 @@ public class NotificationController implements NotificationsApi {
         notificationService.deleteReadMine();
         return ResponseEntity.noContent().build();
     }
+
+    @Override
+    public ResponseEntity<Void> deleteAllNotifications() {
+        notificationService.deleteAllMine();
+        return ResponseEntity.noContent().build();
+    }
 }

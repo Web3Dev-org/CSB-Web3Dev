@@ -963,6 +963,21 @@ paths:
           $ref: '#/components/responses/ServerError'
         default:
           $ref: '#/components/responses/UnexpectedError'
+    delete:
+      tags:
+        - Notifications
+      operationId: deleteAllNotifications
+      summary: Șterge toate notificările din istoric
+      description: Șterge definitiv toate notificările (citite și necitite) ale utilizatorului autentificat.
+      responses:
+        '204':
+          description: Toate notificările au fost șterse
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
 
   /notifications/{id}/read:
     patch:
