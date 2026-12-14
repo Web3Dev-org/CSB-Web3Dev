@@ -35,6 +35,11 @@ final class FacilityMapper {
     }
 
     static List<Facility> toFacilities(List<Map<String, Object>> facilityRows,
+                                       List<Map<String, Object>> hoursRows) {
+        return toFacilities(facilityRows, hoursRows, List.of(), List.of());
+    }
+
+    static List<Facility> toFacilities(List<Map<String, Object>> facilityRows,
                                        List<Map<String, Object>> hoursRows,
                                        List<Map<String, Object>> activityRows,
                                        List<Map<String, Object>> priceRows) {
@@ -85,7 +90,8 @@ final class FacilityMapper {
                             .hours(hoursByFacility.getOrDefault(id, List.of()))
                             // null = se poate rezerva tot anul
                             .season(row.get("season") == null ? null
-                                    : Facility.SeasonEnum.fromValue(row.get("season").toString()));
+                                    : Facility.SeasonEnum.fromValue(row.get("season").toString()))
+                            .isActive(row.get("is_active") == null || Boolean.TRUE.equals(row.get("is_active")));
                 })
                 .toList();
     }

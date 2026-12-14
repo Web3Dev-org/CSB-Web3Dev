@@ -22,6 +22,29 @@ Before starting the application, the environment variables file must be initiali
 cp .env.example .env
 ```
 
+### 🔐 Environment variables (security — KAN-89)
+
+| Variable | Required in prod | Description |
+|---|---|---|
+| `JWT_SECRET` | **yes** | HS256 signing key (min. 32 chars). No default in the repo — without it the app refuses to start outside the dev profile (`ProdFailFastGuard`). |
+| `APP_ADMIN_EMAIL` | **yes** | Email of the first admin account seeded at install time. |
+| `APP_ADMIN_PASSWORD` | **yes** | Password of the first admin account seeded at install time. |
+| `DB_ROOT_PASSWORD` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | yes | MySQL connection used by both compose files. |
+
+Production (`docker-compose.prod.yaml`) runs the backend with `SPRING_PROFILES_ACTIVE=prod`:
+the app **fails fast** if `JWT_SECRET` is missing/equal to the dev key, or if
+`APP_ADMIN_EMAIL`/`APP_ADMIN_PASSWORD` are missing. In dev, if `JWT_SECRET` is not
+set, a local development key is injected automatically. After installation, additional
+admins are managed from the UI (Admin → Utilizatori → „Promovează ca admin”).
+
+### 🗄 Database migrations
+
+Fresh installs are initialized from `db/schema.sql` (mounted into the MySQL container).
+Upgrades on an existing database apply `db/migration_admin_v2.sql` manually:
+```bash
+mysql -h 127.0.0.1 -u root -p rezervari_sport_usv < db/migration_admin_v2.sql
+```
+
 ## 🛠 Running the Application (Development)
 
 The development containers are configured with hot-reload enabled. Source code modifications (both frontend and backend) are reflected automatically.

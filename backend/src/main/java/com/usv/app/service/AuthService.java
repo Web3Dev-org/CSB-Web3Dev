@@ -55,7 +55,8 @@ public class AuthService {
 
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT u.id, u.email, u.password_hash, u.full_name, u.phone, u.role, " +
-                "u.status_code, us.label AS status_label, us.discount_percent, " +
+                "u.status_code, us.label AS status_label, " +
+                "CASE WHEN u.status_verified = TRUE THEN us.discount_percent ELSE 0 END AS discount_percent, " +
                 "u.status_verified, u.notify_in_app, u.notify_email, u.reminder_minutes, " +
                 "u.is_active, u.created_at " +
                 "FROM users u " +
@@ -136,7 +137,8 @@ public class AuthService {
 
         Map<String, Object> createdRow = jdbcTemplate.queryForList(
                 "SELECT u.id, u.email, u.full_name, u.phone, u.role, " +
-                "u.status_code, us.label AS status_label, us.discount_percent, " +
+                "u.status_code, us.label AS status_label, " +
+                "CASE WHEN u.status_verified = TRUE THEN us.discount_percent ELSE 0 END AS discount_percent, " +
                 "u.status_verified, u.notify_in_app, u.notify_email, u.reminder_minutes, " +
                 "u.created_at " +
                 "FROM users u " +
@@ -216,7 +218,10 @@ public class AuthService {
         String newPasswordHash = passwordEncoder.encode(request.getNewPassword());
         Timestamp usedAtTs = Timestamp.valueOf(nowLocal);
 
-        jdbcTemplate.update("UPDATE users SET password_hash = ? WHERE id = ?", newPasswordHash, userId);
+        // KAN-89: invalidează toate token-urile JWT emise înainte de schimbarea parolei
+        jdbcTemplate.update(
+                "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
+                newPasswordHash, usedAtTs, userId);
         jdbcTemplate.update("UPDATE password_reset_tokens SET used_at = ? WHERE id = ?", usedAtTs, tokenId);
     }
 

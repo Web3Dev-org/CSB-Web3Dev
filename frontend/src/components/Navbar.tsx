@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
-import { Bell, CheckCheck, Menu, X } from "lucide-react";
+import { Bell, CheckCheck, Menu, Trash2, X } from "lucide-react";
 import {
   apiClient,
   clearAccessToken,
@@ -90,6 +90,40 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
     }
   };
 
+  // KAN-90: șterge o notificare din istoric
+  const handleDelete = async (notificationId: number): Promise<void> => {
+    try {
+      await unwrap(
+        apiClient.DELETE("/notifications/{id}", {
+          params: { path: { id: notificationId } },
+        }),
+      );
+      setNotifications((prev) => prev.filter((item) => item.id !== notificationId));
+    } catch {
+      // Ignoră eroarea tranzitorie la ștergere
+    }
+  };
+
+  // KAN-90: marchează toate notificările ca citite
+  const handleMarkAllAsRead = async (): Promise<void> => {
+    try {
+      await unwrap(apiClient.POST("/notifications/read-all"));
+      setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
+    } catch {
+      // Ignoră eroarea tranzitorie
+    }
+  };
+
+  // KAN-90: șterge TOATE notificările din istoric (citite și necitite)
+  const handleDeleteAll = async (): Promise<void> => {
+    try {
+      await unwrap(apiClient.DELETE("/notifications"));
+      setNotifications([]);
+    } catch {
+      // Ignoră eroarea tranzitorie
+    }
+  };
+
   const handleLogoutClick = (): void => {
     setMobileMenuOpen(false);
     clearAccessToken();
@@ -159,9 +193,27 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
 
               {dropdownOpen && (
                 <div className="fixed inset-x-4 top-16 md:absolute md:inset-x-auto md:right-0 md:top-auto md:mt-3 md:w-80 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl z-50 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+                  <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-white">
                       Notificări ({unreadCount} necitite)
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        title="Marchează toate ca citite"
+                        onClick={() => void handleMarkAllAsRead()}
+                        className="text-sky-400 hover:text-sky-300 cursor-pointer"
+                      >
+                        <CheckCheck className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Șterge toate notificările"
+                        onClick={() => void handleDeleteAll()}
+                        className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </span>
                   </div>
 
@@ -188,16 +240,26 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
                           >
                             {notif.message}
                           </p>
-                          {!notif.isRead && (
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            {!notif.isRead && (
+                              <button
+                                type="button"
+                                title="Marchează ca citită"
+                                onClick={() => void handleMarkAsRead(notif.id)}
+                                className="text-sky-400 hover:text-sky-300 cursor-pointer"
+                              >
+                                <CheckCheck className="w-4 h-4" />
+                              </button>
+                            )}
                             <button
                               type="button"
-                              title="Marchează ca citită"
-                              onClick={() => void handleMarkAsRead(notif.id)}
-                              className="text-sky-400 hover:text-sky-300 shrink-0 cursor-pointer"
+                              title="Șterge din istoric"
+                              onClick={() => void handleDelete(notif.id)}
+                              className="text-slate-500 hover:text-rose-400 cursor-pointer"
                             >
-                              <CheckCheck className="w-4 h-4" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
-                          )}
+                          </span>
                         </div>
                         <span className="block text-[11px] text-slate-500">
                           {new Date(notif.createdAt).toLocaleString("ro-RO", {

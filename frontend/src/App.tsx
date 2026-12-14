@@ -9,12 +9,27 @@ import { Navbar } from "./components/Navbar";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignUpPage } from "./pages/SignUpPage";
-import { FacilitiesPage } from "./pages/FacilitiesPage";
+import { FacilitiesPage as PublicFacilitiesPage } from "./pages/FacilitiesPage";
 import { BookingWizardPage } from "./pages/BookingWizardPage";
 import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { PaymentLinkPage } from "./pages/PaymentLinkPage";
-import { AdminDashboard } from "./pages/AdminDashboard";
+import {
+  AdminIndexRedirect,
+  AdminLayout,
+} from "./pages/admin/AdminLayout";
+import { RequestsPage } from "./pages/admin/RequestsPage";
+import { BlocksPage } from "./pages/admin/BlocksPage";
+import { FacilitiesPage } from "./pages/admin/FacilitiesPage";
+import { UsersPage } from "./pages/admin/UsersPage";
+import { UserDetailPage } from "./pages/admin/UserDetailPage";
+import { CreateUserPage } from "./pages/admin/CreateUserPage";
+import { AdminsPage } from "./pages/admin/AdminsPage";
+import { OverviewPage } from "./pages/admin/OverviewPage";
+import { CalendarPage } from "./pages/admin/CalendarPage";
+import { EquipmentPage } from "./pages/admin/EquipmentPage";
+import { SettingsPage } from "./pages/admin/SettingsPage";
+import { AuditPage } from "./pages/admin/AuditPage";
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -86,10 +101,24 @@ const AppShell: React.FC = () => {
             path="/admin"
             element={
               <AdminRoute>
-                <AdminDashboard />
+                <AdminLayout />
               </AdminRoute>
             }
-          />
+          >
+            <Route index element={<AdminIndexRedirect />} />
+            <Route path="overview" element={<OverviewPage />} />
+            <Route path="requests" element={<RequestsPage />} />
+            <Route path="calendar" element={<CalendarPage />} />
+            <Route path="blocks" element={<BlocksPage />} />
+            <Route path="facilities" element={<FacilitiesPage />} />
+            <Route path="users" element={<UsersPage />} />
+            <Route path="users/new" element={<CreateUserPage />} />
+            <Route path="users/:id" element={<UserDetailPage />} />
+            <Route path="admins" element={<AdminsPage />} />
+            <Route path="equipment" element={<EquipmentPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="audit" element={<AuditPage />} />
+          </Route>
 
           {/* Înregistrare (+ aliasuri compatibile) */}
           <Route
@@ -113,7 +142,7 @@ const AppShell: React.FC = () => {
             path="/facilitati"
             element={
               <ProtectedRoute>
-                <FacilitiesPage />
+                <PublicFacilitiesPage />
               </ProtectedRoute>
             }
           />

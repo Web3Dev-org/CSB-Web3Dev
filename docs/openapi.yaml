@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: Rezervări Sport USV API
-  version: 1.4.0
+  version: 1.5.0
   description: |
     Contractul RESTful (Design-First) pentru platforma de rezervări baze sportive USV.
 
@@ -963,6 +963,21 @@ paths:
           $ref: '#/components/responses/ServerError'
         default:
           $ref: '#/components/responses/UnexpectedError'
+    delete:
+      tags:
+        - Notifications
+      operationId: deleteAllNotifications
+      summary: Șterge toate notificările din istoric
+      description: Șterge definitiv toate notificările (citite și necitite) ale utilizatorului autentificat.
+      responses:
+        '204':
+          description: Toate notificările au fost șterse
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
 
   /notifications/{id}/read:
     patch:
@@ -984,6 +999,65 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /notifications/{id}:
+    delete:
+      tags:
+        - Notifications
+      operationId: deleteNotification
+      summary: Șterge o notificare din istoric
+      description: Șterge definitiv notificarea specificată, doar dacă aparține utilizatorului autentificat (altfel `404`/`403`).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '204':
+          description: Notificare ștearsă
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /notifications/read-all:
+    post:
+      tags:
+        - Notifications
+      operationId: markAllNotificationsAsRead
+      summary: Marchează toate notificările ca citite
+      description: Setează `isRead = true` pentru toate notificările utilizatorului autentificat.
+      responses:
+        '204':
+          description: Toate notificările marcate ca citite
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /notifications/read:
+    delete:
+      tags:
+        - Notifications
+      operationId: deleteReadNotifications
+      summary: Șterge din istoric toate notificările deja citite
+      description: Șterge definitiv toate notificările cu `isRead = true` ale utilizatorului autentificat („șterge din istoric ce am văzut”).
+      responses:
+        '204':
+          description: Notificările citite au fost șterse
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/ServerError'
         default:
@@ -1093,6 +1167,196 @@ paths:
         default:
           $ref: '#/components/responses/UnexpectedError'
 
+  /admin/facilities:
+    get:
+      tags:
+        - Admin
+      operationId: listAdminFacilities
+      summary: Lista facilităților (inclusiv inactive) pentru admin
+      description: Returnează toate facilitățile sportive cu programul săptămânal; cu `includeInactive=false` doar cele active.
+      parameters:
+        - name: includeInactive
+          in: query
+          required: false
+          description: Dacă este `true`, include și facilitățile dezactivate (`isActive = false`)
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Lista facilităților
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Facility'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    post:
+      tags:
+        - Admin
+      operationId: createFacility
+      summary: Adaugă o facilitate sportivă nouă
+      description: Creează o facilitate (nume unic, `pricePerHour >= 0`, `gameMultiplier > 0`). Dacă nu se furnizează `hours`, se aplică programul implicit 08:00–21:00 în toate zilele.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacilityRequest'
+      responses:
+        '201':
+          description: Facilitate creată
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Facility'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/facilities/{id}:
+    get:
+      tags:
+        - Admin
+      operationId: getAdminFacility
+      summary: Detaliu facilitate (inclusiv inactivă)
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Facilitatea
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Facility'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    patch:
+      tags:
+        - Admin
+      operationId: updateFacility
+      summary: Modifică o facilitate existentă
+      description: Actualizează câmpurile furnizate ale facilității (nume unic, `pricePerHour >= 0`, `gameMultiplier > 0`). Listările clienților se actualizează automat (totul se citește live din DB).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacilityPatch'
+      responses:
+        '200':
+          description: Facilitate actualizată
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Facility'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    delete:
+      tags:
+        - Admin
+      operationId: deleteFacility
+      summary: Dezactivează o facilitate (ștergere logică)
+      description: Setează `isActive = false`. Refuză (409) dacă există rezervări active viitoare pe facilitate.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '204':
+          description: Facilitate dezactivată
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/facilities/{id}/hours:
+    put:
+      tags:
+        - Admin
+      operationId: replaceFacilityHours
+      summary: Înlocuiește programul săptămânal al facilității
+      description: Primește exact 7 intrări (câte una pentru fiecare zi `weekday` 1–7) cu `openHour`/`closeHour` și le înlocuiește integral pe cele existente (aceleași constrângeri CHECK ca în schemă).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 7
+              maxItems: 7
+              items:
+                $ref: '#/components/schemas/FacilityHours'
+      responses:
+        '200':
+          description: Facilitatea cu noul program
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Facility'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
   /admin/facility-blocks:
     get:
       tags:
@@ -1158,6 +1422,831 @@ paths:
                 $ref: '#/components/schemas/FacilityBlock'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/facility-blocks/{id}:
+    delete:
+      tags:
+        - Admin
+      operationId: deleteFacilityBlock
+      summary: Anulează o blocare administrativă
+      description: Șterge blocarea administrativă; sloturile orare se eliberează automat prin view-ul `v_occupied_slots`.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '204':
+          description: Blocare anulată
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users:
+    post:
+      tags:
+        - Admin
+      operationId: createAdminUser
+      summary: Adaugă un cont nou (student) din panoul admin
+      description: Creează un cont cu rol implicit `user`. Dacă nu si furnizează parolă, se generează una temporară returnată o singură dată în răspuns (`temporaryPassword`). Email unic (409 dacă există). `statusVerified` implicit `false`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Cont creat (cu parola temporară dacă nu s-a furnizat)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCreatedUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    get:
+      tags:
+        - Admin
+      operationId: listAdminUsers
+      summary: Lista utilizatorilor cu căutare, filtre și paginare
+      description: Căutare după email/nume (case-insensitive), filtre după statut, verificare și rol, cu paginare. `suggestedStatus` este doar o sugestie vizuală calculată din domeniul emailului — NU o verificare automată.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Căutare text în email și nume (LIKE, case-insensitive)
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          required: false
+          description: Filtru după codul de statut (`student` / `cadru` / `extern`)
+          schema:
+            type: string
+            enum:
+              - student
+              - cadru
+              - extern
+        - name: verified
+          in: query
+          required: false
+          description: Filtru după verificarea statutului (`true` = verificați, `false` = neverificați)
+          schema:
+            type: boolean
+        - name: role
+          in: query
+          required: false
+          description: Filtru după rol
+          schema:
+            type: string
+            enum:
+              - user
+              - admin
+        - name: active
+          in: query
+          required: false
+          description: Filtru după starea contului (`true` = activi, `false` = inactivi)
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          required: false
+          description: Indexul paginii (începe de la `0`)
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Dimensiunea paginii
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Pagina de utilizatori
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}:
+    get:
+      tags:
+        - Admin
+      operationId: getAdminUser
+      summary: Detaliu utilizator + istoric rezervări
+      description: Returnează datele contului împreună cu ultimele rezervări ale utilizatorului (context pentru verificare/aprobare).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Detaliul utilizatorului
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    patch:
+      tags:
+        - Admin
+      operationId: updateAdminUser
+      summary: Editează un cont (fără email — identitatea JWT)
+      description: Actualizează numele, telefonul, statutul, verificarea și starea activă. Emailul nu se poate schimba (se creează cont nou + dezactivare vechi). Un admin nu își poate modifica propriul cont prin acest endpoint (403).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAdminUserRequest'
+      responses:
+        '200':
+          description: Cont actualizat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/verify:
+    post:
+      tags:
+        - Admin
+      operationId: verifyUserStatus
+      summary: Verifică statutul unui cont (devine eligibil de reduceri)
+      description: Confirmă că un cont aparține unui student/cadru real — setează `statusVerified = true`, `statusCode` și `status_verified_at`/`status_verified_by`. De la acest moment utilizatorul primește reducerea corespunzătoare la rezervări noi.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyStatusRequest'
+      responses:
+        '200':
+          description: Cont verificat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/unverify:
+    post:
+      tags:
+        - Admin
+      operationId: unverifyUserStatus
+      summary: Anulează verificarea statutului
+      description: Inversează verificarea — reducerea dispare la următoarea rezervare nouă (rezervările existente păstrează reducerea aplicată la creare).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Verificare anulată
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/reset-password:
+    post:
+      tags:
+        - Admin
+      operationId: resetUserPassword
+      summary: Resetează parola unui utilizator (parolă uitată, rezolvat de admin)
+      description: Setează o parolă temporară returnată o singură dată în răspuns și invalidează toate token-urile JWT existente (`password_changed_at = now()`).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Parolă resetată (temporară, afișată o singură dată)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/deactivate:
+    post:
+      tags:
+        - Admin
+      operationId: deactivateUser
+      summary: Dezactivează un cont
+      description: Setează `isActive = false` — login refuzat și token-urile existente respinse imediat (filterul verifică `is_active` din DB). Nu se permite dezactivarea unui admin (409) și nici a propriului cont (403).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Cont dezactivat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/reactivate:
+    post:
+      tags:
+        - Admin
+      operationId: reactivateUser
+      summary: Reactivează un cont
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Cont reactivat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/stats:
+    get:
+      tags:
+        - Admin
+      operationId: getAdminStats
+      summary: Statistici pentru panoul admin (KPI)
+      description: KPI globali — utilizatori, coada de verificare, cereri în așteptare, rezervări, încasări și ocupare per facilitate (perioada curentă, următoarele 7 zile).
+      responses:
+        '200':
+          description: Statistici agregate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/calendar:
+    get:
+      tags:
+        - Admin
+      operationId: getAdminCalendar
+      summary: Calendar admin al tuturor activităților planificate
+      description: Grilă orară pe zile pentru o facilitate într-un interval `[from, to]` — fiecare slot are status (`disponibil`/`rezervare`/`blocat`/`inchis`) și, pentru rezervări, clientul și statusul rezervării; pentru blocări, motivul.
+      parameters:
+        - name: facilityId
+          in: query
+          required: true
+          description: Facilitatea pentru care si afișează calendarul
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: from
+          in: query
+          required: true
+          description: Prima zi inclusă (ISO 8601, `YYYY-MM-DD`)
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: Ultima zi inclusă (ISO 8601, `YYYY-MM-DD`)
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Zilele calendarului cu sloturile orare
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminCalendarDay'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/bookings/{id}:
+    get:
+      tags:
+        - Admin
+      operationId: getAdminBooking
+      summary: Detaliu complet rezervare (admin vede și clientul)
+      description: Spre deosebire de `GET /bookings/{id}` (doar proprietarul), adminul vede rezervarea împreună cu datele clientului.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Detaliul rezervării cu datele clientului
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminBookingDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/bookings/{id}/cancel:
+    post:
+      tags:
+        - Admin
+      operationId: cancelAdminBooking
+      summary: Admin anulează orice rezervare activă
+      description: Anulează o rezervare `in_asteptare` sau `aprobata` cu motiv — sloturile se eliberează automat (trigger), clientul primește notificare `anulare` și acțiunea este înregistrată în audit_log.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelBookingRequest'
+      responses:
+        '200':
+          description: Rezervare anulată de admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/settings:
+    patch:
+      tags:
+        - Admin
+      operationId: updateAppSettings
+      summary: Modifică setările globale (whitelist de chei)
+      description: Actualizează doar cheile furnizate dintre `cancellation_hours`, `arrival_minutes`, `booking_horizon_days`, `currency` (validări — întregi ≥ 0, currency exact 3 litere). `GET /app/settings` rămâne public. Fiecare modificare este înregistrată în audit_log.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppSettingsPatch'
+      responses:
+        '200':
+          description: Setările actualizate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/terms:
+    get:
+      tags:
+        - Admin
+      operationId: listTermsVersions
+      summary: Istoric versiuni termeni și condiții
+      responses:
+        '200':
+          description: Toate versiunile, cele mai noi primele
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TermsVersion'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    post:
+      tags:
+        - Admin
+      operationId: publishTermsVersion
+      summary: Publică o versiune nouă a termenilor și condițiilor
+      description: Inserează o versiune nouă cu `is_current = true` și o dezactivează pe cea veche (un singur rând curent). Rezervările noi cer noua versiune; cele existente păstrează versiunea acceptată.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTermsRequest'
+      responses:
+        '201':
+          description: Versiune publicată
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TermsVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/equipment:
+    get:
+      tags:
+        - Admin
+      operationId: listAdminEquipment
+      summary: Lista echipamentelor (inclusiv inactive) pentru admin
+      parameters:
+        - name: includeInactive
+          in: query
+          required: false
+          description: Dacă este `true`, include și echipamentele dezactivate
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Lista echipamentelor
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Equipment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    post:
+      tags:
+        - Admin
+      operationId: createEquipment
+      summary: Adaugă echipament nou
+      description: Creează un echipament (`name` unic, `price >= 0`, `stock` null = nelimitat).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentRequest'
+      responses:
+        '201':
+          description: Echipament creat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/equipment/{id}:
+    patch:
+      tags:
+        - Admin
+      operationId: updateEquipment
+      summary: Modifică un echipament
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentPatch'
+      responses:
+        '200':
+          description: Echipament actualizat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+    delete:
+      tags:
+        - Admin
+      operationId: deleteEquipment
+      summary: Dezactivează un echipament (ștergere logică)
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '204':
+          description: Echipament dezactivat
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/audit-log:
+    get:
+      tags:
+        - Admin
+      operationId: listAuditLog
+      summary: Vizualizator audit log (doar admin)
+      description: Toate acțiunile administrative înregistrate în `audit_log`, cu filtrare opțională după actor și entitate, paginat, cele mai noi primele.
+      parameters:
+        - name: actorId
+          in: query
+          required: false
+          description: Filtru după ID-ul adminului care a efectuat acțiunea
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: entity
+          in: query
+          required: false
+          description: Filtru după entitate (`user`, `facility`, `facility_block`, `booking`, `equipment`, `terms_version`, `app_settings`)
+          schema:
+            type: string
+            maxLength: 60
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Pagina de audit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/admins:
+    get:
+      tags:
+        - Admin
+      operationId: listAdmins
+      summary: Lista conturilor cu rol admin
+      description: Returnează toate conturile cu `role = admin` (active și inactive).
+      responses:
+        '200':
+          description: Lista adminilor
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/promote:
+    post:
+      tags:
+        - Admin
+      operationId: promoteUserToAdmin
+      summary: Promovează un utilizator ca admin
+      description: Setează `role = admin`; efectul este imediat la următorul request (rolul se re-citește din DB). Idempotent dacă este deja admin.
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Utilizator promovat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+
+  /admin/users/{id}/demote:
+    post:
+      tags:
+        - Admin
+      operationId: demoteAdmin
+      summary: Retrage drepturile de admin (demote la user)
+      description: Setează `role = user`. Protecții — (a) nu te poți retrograda pe tine însuți (403), (b) trebuie să rămână cel puțin un admin activ (409).
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdPath'
+      responses:
+        '200':
+          description: Admin retrogradat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1608,7 +2697,7 @@ components:
           format: decimal
           minimum: 0
           maximum: 100
-          description: Procentul de reducere asociat statutului (`0` - `100`)
+          description: Reducerea efectivă curentă aplicată la rezervări — este `0` dacă statutul nu este verificat (`statusVerified = false`), indiferent de `statusCode`
           example: 50.00
         statusVerified:
           type: boolean
@@ -1790,6 +2879,11 @@ components:
             fiecare cu tarifele ei; utilizatorul alege una la rezervare
           items:
             $ref: '#/components/schemas/FacilityActivity'
+        isActive:
+          type: boolean
+          nullable: true
+          description: Indică dacă facilitatea este activă (vizibilă public) — prezent în listările admin
+          example: true
         hours:
           type: array
           description: Programul săptămânal de funcționare al facilității
@@ -1943,6 +3037,72 @@ components:
             de încălzire; 0 = încălzire inclusă gratuit pentru acest statut)
           example: 20.00
 
+    FacilityRequest:
+      type: object
+      required:
+        - name
+        - pricePerHour
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Denumirea unică a facilității
+          example: Sala de squash
+        description:
+          type: string
+          nullable: true
+          description: Descrierea facilității
+          example: Sală destinată jocului de squash.
+        pricePerHour:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Prețul de bază pe oră, în RON (`DECIMAL(10,2)`)
+          example: 35.00
+        gameMultiplier:
+          type: number
+          format: decimal
+          exclusiveMinimum: true
+          description: Multiplicatorul pentru rezervări de tip `joc` (implicit `1.50`)
+          example: 1.50
+        hours:
+          type: array
+          description: Programul săptămânal (opțional la creare; implicit 08:00–21:00 în toate zilele)
+          items:
+            $ref: '#/components/schemas/FacilityHours'
+
+    FacilityPatch:
+      type: object
+      description: Câmpurile de modificat ale unei facilități (doar cele prezente sunt actualizate)
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Denumirea unică a facilității
+          example: Sala Polivalentă 2
+        description:
+          type: string
+          nullable: true
+          description: Descrierea facilității
+        pricePerHour:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Prețul de bază pe oră, în RON
+          example: 45.00
+        gameMultiplier:
+          type: number
+          format: decimal
+          exclusiveMinimum: true
+          description: Multiplicatorul pentru rezervări de tip `joc`
+          example: 2.00
+        isActive:
+          type: boolean
+          description: Activează/dezactivează facilitatea (ștergere logică)
+          example: false
+
     SlotAvailability:
       type: object
       required:
@@ -2038,6 +3198,11 @@ components:
             Cum se aplică prețul: `rezervare` = o singură dată pe rezervare (cantitate 1),
             `bucata` = pe bucată (cantitatea aleasă), `ora` = pe oră (preț × numărul de ore, cantitate 1)
           example: bucata
+        isActive:
+          type: boolean
+          nullable: true
+          description: Dacă echipamentul este activ (vizibil public) — prezent în listările admin
+          example: true
 
     Terms:
       type: object
@@ -2063,6 +3228,110 @@ components:
           format: date-time
           description: Data și ora publicării versiunii (ISO 8601)
           example: '2026-09-15T09:00:00+03:00'
+
+    AppSettingsPatch:
+      type: object
+      description: Setările globale de modificat (doar cheile prezente sunt actualizate; whitelist — `cancellation_hours`, `arrival_minutes`, `booking_horizon_days`, `currency`)
+      properties:
+        cancellationHours:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Numărul minim de ore înainte de start pentru anulare gratuită
+          example: 12
+        arrivalMinutes:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Cu câte minute înainte se permite accesul cu legitimația USV
+          example: 10
+        bookingHorizonDays:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Numărul maxim de zile în avans pentru rezervare
+          example: 7
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+          pattern: '^[A-Z]{3}$'
+          description: Moneda implicită a platformei (cod ISO 4217, 3 litere mari)
+          example: RON
+
+    TermsVersion:
+      allOf:
+        - $ref: '#/components/schemas/Terms'
+        - type: object
+          required:
+            - isCurrent
+          properties:
+            isCurrent:
+              type: boolean
+              description: Dacă versiunea este cea curentă (cerută la rezervările noi)
+              example: true
+
+    CreateTermsRequest:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          description: Textul integral al noii versiuni a termenilor și condițiilor
+          example: '1. Rezervarea este personală...'
+
+    EquipmentRequest:
+      type: object
+      required:
+        - name
+        - price
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Denumirea unică a echipamentului
+          example: Mingi
+        price:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Prețul unitar de închiriere, în RON
+          example: 10.00
+        stock:
+          type: integer
+          format: int32
+          minimum: 0
+          nullable: true
+          description: Stocul disponibil (`null` = nelimitat)
+          example: null
+
+    EquipmentPatch:
+      type: object
+      description: Câmpurile de modificat ale unui echipament (doar cele prezente sunt actualizate)
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Denumirea unică a echipamentului
+        price:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Prețul unitar de închiriere, în RON
+        stock:
+          type: integer
+          format: int32
+          minimum: 0
+          nullable: true
+          description: Stocul nou (`null` = păstrează valoarea curentă; la creare `null` = nelimitat)
+        isActive:
+          type: boolean
+          description: Activează/dezactivează echipamentul
+          example: true
 
     # ==================== BOOKINGS ====================
 
@@ -2713,6 +3982,536 @@ components:
               nullable: true
               description: Identificatorul administratorului care a creat blocarea (`null` dacă nu este asociat)
               example: 1
+
+    AdminUser:
+      type: object
+      required:
+        - id
+        - email
+        - fullName
+        - role
+        - statusCode
+        - statusLabel
+        - statusVerified
+        - isActive
+        - bookingsCount
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Identificatorul utilizatorului
+          example: 42
+        email:
+          type: string
+          format: email
+          description: Adresa de e-mail (identitatea JWT)
+          example: ion.popescu@student.usv.ro
+        fullName:
+          type: string
+          description: Numele complet
+          example: Ion Popescu
+        phone:
+          type: string
+          nullable: true
+          description: Numărul de telefon
+          example: '+40740123456'
+        role:
+          type: string
+          enum:
+            - user
+            - admin
+          description: Rolul curent al contului
+          example: user
+        statusCode:
+          type: string
+          description: Codul statutului (`student` / `cadru` / `extern`)
+          example: student
+        statusLabel:
+          type: string
+          description: Denumirea statutului
+          example: Student
+        statusVerified:
+          type: boolean
+          description: Dacă statutul a fost verificat de un administrator (doar atunci se aplică reducerea)
+          example: false
+        statusVerifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Momentul verificării statutului
+          example: null
+        statusVerifiedBy:
+          type: integer
+          format: int64
+          nullable: true
+          description: ID-ul adminului care a verificat statutul
+          example: null
+        isActive:
+          type: boolean
+          description: Dacă contul este activ
+          example: true
+        bookingsCount:
+          type: integer
+          format: int64
+          description: Numărul total de rezervări ale utilizatorului
+          example: 3
+        suggestedStatus:
+          type: string
+          nullable: true
+          description: Sugestie vizuală calculată din domeniul emailului (ex. `@student.usv.ro` → `student`) — NU este o verificare automată
+          enum:
+            - student
+            - cadru
+            - extern
+          example: student
+        createdAt:
+          type: string
+          format: date-time
+          description: Data creării contului
+          example: '2026-10-01T10:15:00+03:00'
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Data ultimei autentificări
+          example: null
+
+    AdminUserPage:
+      type: object
+      required:
+        - content
+        - page
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUser'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+          example: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          example: 20
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 57
+        totalPages:
+          type: integer
+          format: int32
+          minimum: 0
+          example: 3
+
+    AdminUserDetail:
+      allOf:
+        - $ref: '#/components/schemas/AdminUser'
+        - type: object
+          required:
+            - bookings
+          properties:
+            bookings:
+              type: array
+              description: Ultimele rezervări ale utilizatorului (cele mai recente primele)
+              items:
+                $ref: '#/components/schemas/BookingSummary'
+
+    CreateUserRequest:
+      type: object
+      required:
+        - email
+        - fullName
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          description: Adresă de e-mail unică (identitatea contului)
+          example: maria.pop@student.usv.ro
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 150
+          description: Numele complet
+          example: Maria Pop
+        phone:
+          type: string
+          maxLength: 30
+          nullable: true
+          description: Număr de telefon (opțional)
+          example: '+40740123456'
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 100
+          nullable: true
+          description: Parola contului; dacă lipsește, se generează una temporară returnată o singură dată
+          example: null
+        statusCode:
+          type: string
+          description: Statut implicit (implicit `student`)
+          enum:
+            - student
+            - cadru
+            - extern
+          example: student
+        statusVerified:
+          type: boolean
+          description: Dacă este `true`, contul este marcat direct verificat (implicit `false`)
+          example: false
+
+    UpdateAdminUserRequest:
+      type: object
+      description: Câmpurile de modificat ale unui cont (emailul NU se poate schimba)
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 150
+          description: Numele complet
+          example: Maria Popescu
+        phone:
+          type: string
+          maxLength: 30
+          nullable: true
+          description: Numărul de telefon (`null` pentru ștergere)
+        statusCode:
+          type: string
+          enum:
+            - student
+            - cadru
+            - extern
+          description: Codul de statut
+          example: cadru
+        statusVerified:
+          type: boolean
+          description: Verificarea statutului
+          example: true
+        isActive:
+          type: boolean
+          description: Starea activă a contului
+          example: true
+
+    VerifyStatusRequest:
+      type: object
+      required:
+        - statusCode
+      properties:
+        statusCode:
+          type: string
+          description: Statutul confirmat de admin
+          enum:
+            - student
+            - cadru
+            - extern
+          example: student
+
+    AdminCreatedUser:
+      allOf:
+        - $ref: '#/components/schemas/AdminUser'
+        - type: object
+          required:
+            - temporaryPassword
+          properties:
+            temporaryPassword:
+              type: string
+              nullable: true
+              description: Parola temporară generată (prezentă doar dacă nu s-a furnizat parolă la creare); se afișează o singură dată
+              example: null
+
+    PasswordResetResult:
+      type: object
+      required:
+        - temporaryPassword
+      properties:
+        temporaryPassword:
+          type: string
+          description: Noua parolă temporară (afișată o singură dată); invalidează token-urile JWT vechi
+          example: 'xK9#mQ2$vL8pR4tW'
+
+    AdminStats:
+      type: object
+      required:
+        - totalUsers
+        - verifiedUsers
+        - unverifiedStudents
+        - pendingRequests
+        - bookingsToday
+        - activeFutureBookings
+        - revenueToday
+        - revenueMonth
+        - unpaidAmount
+        - occupancy
+      properties:
+        totalUsers:
+          type: integer
+          format: int64
+          description: Număr total de conturi
+          example: 57
+        verifiedUsers:
+          type: integer
+          format: int64
+          description: Conturi cu statut verificat (eligibile de reduceri)
+          example: 40
+        unverifiedStudents:
+          type: integer
+          format: int64
+          description: Coada de verificare — studenți neverificați
+          example: 12
+        pendingRequests:
+          type: integer
+          format: int64
+          description: Cereri de rezervare în așteptare
+          example: 5
+        bookingsToday:
+          type: integer
+          format: int64
+          description: Rezervări care încep azi
+          example: 8
+        activeFutureBookings:
+          type: integer
+          format: int64
+          description: Rezervări active (în așteptare/aprobate) cu start în viitor
+          example: 23
+        revenueToday:
+          type: number
+          format: decimal
+          description: Încasări din plăți `reusita` de azi, în RON
+          example: 320.00
+        revenueMonth:
+          type: number
+          format: decimal
+          description: Încasări din plăți `reusita` din luna curentă, în RON
+          example: 4250.00
+        unpaidAmount:
+          type: number
+          format: decimal
+          description: Suma totală a rezervărilor active (în așteptare/aprobate) fără plată reușită
+          example: 180.00
+        occupancy:
+          type: array
+          description: Ocupare per facilitate — ore ocupate vs ore program în perioada curentă (următoarele 7 zile)
+          items:
+            $ref: '#/components/schemas/FacilityOccupancy'
+
+    FacilityOccupancy:
+      type: object
+      required:
+        - facilityId
+        - facilityName
+        - occupiedHours
+        - programHours
+        - occupancyPercent
+      properties:
+        facilityId:
+          type: integer
+          format: int64
+          example: 1
+        facilityName:
+          type: string
+          example: Sala Polivalentă
+        occupiedHours:
+          type: integer
+          format: int64
+          description: Ore ocupate (rezervări + blocări) în perioada analizată
+          example: 21
+        programHours:
+          type: integer
+          format: int64
+          description: Ore de program ale facilității în perioada analizată
+          example: 91
+        occupancyPercent:
+          type: number
+          format: decimal
+          minimum: 0
+          maximum: 100
+          description: Procent de ocupare (`ocupate / program * 100`, `0` dacă nu e program)
+          example: 23.08
+
+    AdminCalendarDay:
+      type: object
+      required:
+        - date
+        - slots
+      properties:
+        date:
+          type: string
+          format: date
+          description: Ziua calendarului (`YYYY-MM-DD`, Europe/Bucharest)
+          example: '2026-12-15'
+        slots:
+          type: array
+          description: Cele 24 de sloturi orare ale zilei
+          items:
+            $ref: '#/components/schemas/AdminCalendarSlot'
+
+    AdminCalendarSlot:
+      type: object
+      required:
+        - startTime
+        - status
+      properties:
+        startTime:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):00$'
+          description: Ora locală fixă de început a slotului (`HH:00`)
+          example: '18:00'
+        status:
+          type: string
+          enum:
+            - disponibil
+            - rezervare
+            - blocat
+            - inchis
+          description: Starea slotului
+          example: rezervare
+        bookingId:
+          type: integer
+          format: int64
+          nullable: true
+          description: ID-ul rezervării (doar pentru `status = rezervare`)
+          example: 101
+        clientName:
+          type: string
+          nullable: true
+          description: Numele clientului (doar pentru `status = rezervare`)
+          example: Ion Popescu
+        bookingStatus:
+          type: string
+          nullable: true
+          description: Statusul rezervării (`in_asteptare` / `aprobata` / ...)
+          enum:
+            - in_asteptare
+            - aprobata
+            - respinsa
+            - anulata
+            - finalizata
+          example: aprobata
+        reason:
+          type: string
+          nullable: true
+          description: Motivul blocării (doar pentru `status = blocat`)
+          example: Mentenanță
+
+    AdminBookingDetail:
+      allOf:
+        - $ref: '#/components/schemas/BookingDetail'
+        - type: object
+          required:
+            - userId
+            - userEmail
+            - userFullName
+          properties:
+            userId:
+              type: integer
+              format: int64
+              description: ID-ul clientului
+              example: 42
+            userEmail:
+              type: string
+              format: email
+              description: Emailul clientului
+              example: ion.popescu@student.usv.ro
+            userFullName:
+              type: string
+              description: Numele clientului
+              example: Ion Popescu
+
+    AuditLogEntry:
+      type: object
+      required:
+        - id
+        - action
+        - entity
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1001
+        actorId:
+          type: integer
+          format: int64
+          nullable: true
+          description: ID-ul adminului care a efectuat acțiunea (`null` dacă nu e asociat)
+          example: 1
+        actorEmail:
+          type: string
+          nullable: true
+          description: Emailul adminului (rezolvat din actorId)
+          example: admin@usv.ro
+        action:
+          type: string
+          maxLength: 60
+          description: Acțiunea (ex. `user.verify`, `facility_block.create`, `booking.cancel`)
+          example: user.verify
+        entity:
+          type: string
+          maxLength: 60
+          description: Entitatea afectată
+          example: user
+        entityId:
+          type: integer
+          format: int64
+          nullable: true
+          description: ID-ul entității afectate
+          example: 42
+        details:
+          type: string
+          nullable: true
+          description: Detalii JSON ale acțiunii (serializate ca string)
+          example: '{"statusCode":"student"}'
+        createdAt:
+          type: string
+          format: date-time
+          description: Momentul acțiunii (ISO 8601)
+          example: '2026-12-13T10:15:00+02:00'
+
+    AuditLogPage:
+      type: object
+      required:
+        - content
+        - page
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLogEntry'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+          example: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          example: 20
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 57
+        totalPages:
+          type: integer
+          format: int32
+          minimum: 0
+          example: 3
 
     # ==================== ERRORS (RFC 7807) ====================
 

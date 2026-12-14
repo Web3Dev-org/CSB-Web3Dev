@@ -37,6 +37,10 @@ services:
       DB_NAME: ${DB_NAME}
       DB_USERNAME: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
+      # KAN-89: în dev, dacă JWT_SECRET nu e setat în .env, aplicația își injectează
+      # singură cheia de dezvoltare (vezi ProdFailFastGuard) — fără default aici,
+      # fiindcă podman-compose nu expandează sintaxa ${VAR:-default}.
+      JWT_SECRET: ${JWT_SECRET}
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       TZ: Europe/Bucharest
     volumes:

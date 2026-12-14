@@ -3,8 +3,16 @@ server:
     context-path: /api
 app:
   jwt:
-    secret: ${JWT_SECRET:cheie-secreta-dev-rezervari-sport-usv-minim-32-caractere-2026}
+    # KAN-89: fără fallback în repo. Fără JWT_SECRET în env, aplicația refuză
+    # să pornească (vezi config/ProdFailFastGuard). În profil non-prod, dacă
+    # JWT_SECRET lipsește, guard-ul injectează cheia de dezvoltare locală.
+    secret: ${JWT_SECRET:}
     expiration-seconds: ${JWT_EXPIRATION_SECONDS:3600}
+  admin:
+    # Seed doar pentru primul admin. În prod (profil `prod`) APP_ADMIN_EMAIL și
+    # APP_ADMIN_PASSWORD sunt obligatorii (fără default) — vezi ProdFailFastGuard.
+    email: ${APP_ADMIN_EMAIL:admin@usv.ro}
+    password: ${APP_ADMIN_PASSWORD:AdminUSV2026!}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
   payments:

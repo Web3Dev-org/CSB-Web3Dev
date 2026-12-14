@@ -39,6 +39,10 @@ services:
       DB_USERNAME: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
+      # KAN-89: profil prod = fail-fast pentru secretele lipsă; adminul de seed vine din env
+      SPRING_PROFILES_ACTIVE: prod
+      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD}
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
       TZ: Europe/Bucharest
     depends_on:

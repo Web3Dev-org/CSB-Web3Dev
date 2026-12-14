@@ -34,6 +34,8 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y default-mysql-client
           mysql -h 127.0.0.1 -P 3306 -u root -pci_root_pass rezervari_sport_usv < db/schema.sql
+          # aceleași date seed ca în prod (docker-compose.prod.yaml montează ambele fișiere)
+          mysql -h 127.0.0.1 -P 3306 -u root -pci_root_pass rezervari_sport_usv < db/migration_facilitati_reale_usv.sql
 
       - uses: actions/setup-java@v4
         with:
@@ -101,6 +103,8 @@ jobs:
           DB_USER=ci_user
           DB_PASSWORD=ci_pass
           JWT_SECRET=ci-test-secret-key-minimum-32-chars-long
+          APP_ADMIN_EMAIL=admin@usv.ro
+          APP_ADMIN_PASSWORD=ci-admin-seed-password-2026
           EOF
 
       - name: Build and start production stack
@@ -109,7 +113,8 @@ jobs:
       - name: Verify containers and HTTP endpoints
         run: |
           for i in $(seq 1 30); do
-            if curl -fsS http://localhost:80/ > /dev/null && curl -fsS http://localhost:80/api/facilities > /dev/null; then
+            # /api/facilities trebuie să răspundă JSON de la backend (nu fallback-ul SPA index.html)
+            if curl -fsS http://localhost:80/ > /dev/null && curl -fsS http://localhost:80/api/facilities | grep -q '"pricePerHour"'; then
               echo "Frontend and Backend API are up!"
               docker compose -f docker-compose.prod.yaml ps
               exit 0

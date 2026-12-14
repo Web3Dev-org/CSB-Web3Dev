@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { apiClient, unwrap } from "../api";
-import type { components } from "../api/schema";
+import { apiClient, unwrap } from "../../api";
+import type { components } from "../../api/schema";
 
 // Tipuri extrase direct din schema OpenAPI generată
 type AdminBookingRequest = components["schemas"]["AdminBookingRequest"];
@@ -9,6 +9,16 @@ type AppSettings = components["schemas"]["AppSettings"];
 type UserStatus = components["schemas"]["UserStatus"];
 
 type PaymentFilter = "ALL" | "PAID" | "UNPAID";
+type StatusFilter = "ALL" | "in_asteptare" | "aprobata" | "respinsa" | "anulata" | "finalizata";
+
+const STATUS_FILTER_LABELS: Record<string, string> = {
+  ALL: "Toate statusurile",
+  in_asteptare: "În așteptare",
+  aprobata: "Aprobate",
+  respinsa: "Respins",
+  anulata: "Anulate",
+  finalizata: "Finalizate",
+};
 
 // Formatare interval orar prietenoasă (ex: "Mâine 10:00", "Joi 19:00")
 function formatBookingSlot(isoDate: string): string {
@@ -34,13 +44,14 @@ function formatBookingSlot(isoDate: string): string {
   return `${capitalizedWeekday} ${timeStr}`;
 }
 
-export const AdminDashboard: React.FC = () => {
+export const RequestsPage: React.FC = () => {
   const [bookings, setBookings] = useState<AdminBookingRequest[]>([]);
   const [equipment, setEquipment] = useState<Equipment[]>([]);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [discounts, setDiscounts] = useState<UserStatus[]>([]);
 
   const [activeFilter, setActiveFilter] = useState<PaymentFilter>("ALL");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [loading, setLoading] = useState<boolean>(true);
   const [processingId, setProcessingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +60,13 @@ export const AdminDashboard: React.FC = () => {
     let cancelled = false;
 
     Promise.all([
-      unwrap(apiClient.GET("/admin/bookings")),
+      unwrap(
+        apiClient.GET("/admin/bookings", {
+          params: {
+            query: statusFilter === "ALL" ? {} : { status: statusFilter },
+          },
+        }),
+      ),
       unwrap(apiClient.GET("/app/equipment")),
       unwrap(apiClient.GET("/app/settings")),
       unwrap(apiClient.GET("/app/statuses")),
@@ -80,7 +97,7 @@ export const AdminDashboard: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [statusFilter]);
 
   // Statistici calculate dinamic pentru cele 3 carduri de sus
   const stats = useMemo(() => {
@@ -193,12 +210,10 @@ export const AdminDashboard: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#0d1522] text-slate-100 font-sans">
-      {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-6 py-7 space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight text-white">
-          Panou control · urmărire cereri (Administrator)
-        </h1>
+    <div className="space-y-6">
+      <h2 className="text-xl font-bold tracking-tight text-white">
+        Cereri de rezervare
+      </h2>
 
         {error && (
           <div className="rounded-xl border border-rose-700/60 bg-rose-950/50 px-4 py-3 text-sm text-rose-300">
@@ -238,6 +253,21 @@ export const AdminDashboard: React.FC = () => {
 
         {/* Requests Panel & Filter Tabs */}
         <section className="rounded-2xl border border-[#2480e8]/80 bg-[#162235] p-5 shadow-lg">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            {/* Filtru după statusul rezervării (KAN-96 §7.3) */}
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+              className="rounded-xl border border-slate-700/60 bg-[#0f1826] px-3 py-2 text-xs text-slate-200"
+            >
+              {Object.entries(STATUS_FILTER_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Segmented Tabs */}
           <div className="grid grid-cols-3 gap-3 mb-5">
             <button
@@ -379,9 +409,8 @@ export const AdminDashboard: React.FC = () => {
             </p>
           )}
         </section>
-      </main>
     </div>
   );
 };
 
-export default AdminDashboard;
+export default RequestsPage;
